@@ -118,6 +118,19 @@
     if (first) first.focus();
   }
 
+  function askConfirm(message, onConfirm) {
+    openModal(
+      '<h2>확인</h2><p class="muted">' + esc(message) + '</p>' +
+      '<div class="actions"><button class="btn secondary" data-cancel>취소</button>' +
+      '<button class="btn danger" data-confirm>삭제</button></div>'
+    );
+    modalRoot.querySelector('[data-cancel]').addEventListener('click', closeModal);
+    modalRoot.querySelector('[data-confirm]').addEventListener('click', function () {
+      closeModal();
+      onConfirm();
+    });
+  }
+
   function askAdminPin(onSuccess) {
     if (store.auth.isAdmin()) { onSuccess(); return; }
     openModal(
@@ -345,11 +358,11 @@
     });
     var deleteButton = modalRoot.querySelector('[data-delete]');
     if (deleteButton) deleteButton.addEventListener('click', function () {
-      if (!confirm('이 프로젝트와 곡을 모두 삭제할까요?')) return;
-      data.projects = data.projects.filter(function (p) { return p.id !== project.id; });
-      persist();
-      closeModal();
-      go('projects');
+      askConfirm('이 프로젝트와 곡을 모두 삭제할까요?', function () {
+        data.projects = data.projects.filter(function (p) { return p.id !== project.id; });
+        persist();
+        go('projects');
+      });
     });
   }
 
@@ -794,11 +807,13 @@
     });
 
     document.getElementById('delete-song').addEventListener('click', function () {
-      if (!confirm('이 곡을 삭제할까요?')) return;
-      project.songs = project.songs.filter(function (s) { return s.id !== song.id; });
-      editingSongId = null;
-      persist();
-      render();
+      askConfirm('이 곡을 삭제할까요?', function () {
+        project.songs = project.songs.filter(function (s) { return s.id !== song.id; });
+        editingSongId = null;
+        persist();
+        render();
+        toast('곡을 삭제했어요.');
+      });
     });
   }
 
