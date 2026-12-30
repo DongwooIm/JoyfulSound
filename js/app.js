@@ -399,7 +399,8 @@
 
     return '<div class="song-head">' +
       (options.live ? '' : '') +
-      '<span class="song-title">' + esc(song ? (song.title || '돌발 악보') : '곡 없음') + '</span>' +
+      '<span class="song-title">' + (song ? (songIndex + 1) + '. ' : '') +
+      esc(song ? (song.title || '돌발 악보') : '곡 없음') + '</span>' +
       '<span class="song-meta">' + (song
         ? song.key ? 'Key ' + song.key : ''
         : '') + '</span></div>' +
