@@ -103,6 +103,12 @@ grant select, insert, update, delete
   on public.projects, public.songs, public.sheet_pages, public.live_state
   to authenticated;
 
+-- Edge Function(service role)이 시도 기록 등에 접근할 권한
+grant all
+  on public.projects, public.songs, public.sheet_pages, public.live_state,
+     public.auth_attempts
+  to service_role;
+
 -- JWT의 praise_role 클레임 읽기
 create or replace function public.praise_role()
 returns text
