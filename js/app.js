@@ -719,12 +719,18 @@
       editingSongId = created.id;
       persist();
       render();
+      var form = app.querySelector('.form-card');
+      if (form) form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      var titleInput = document.getElementById('song-title');
+      if (titleInput) { titleInput.focus(); titleInput.select(); }
     });
 
     app.querySelectorAll('[data-select-song]').forEach(function (button) {
       button.addEventListener('click', function () {
         editingSongId = button.dataset.selectSong;
         render();
+        var form = app.querySelector('.form-card');
+        if (form) form.scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
     });
     app.querySelectorAll('[data-move]').forEach(function (button) {
