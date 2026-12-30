@@ -179,20 +179,24 @@
 
   function topbar(active) {
     var project = currentProject();
-    var tabs = [
-      ['projects', '프로젝트'], ['share', '콘티 공유'], ['edit', '편집'], ['live', 'LIVE']
-    ];
+    if (active === 'projects' || !project) {
+      return '<header class="topbar"><div class="toprow">' +
+        '<div class="brand">찬양팀 콘티</div>' +
+        (store.auth.isAdmin() ? '' : '<button class="icon-btn" data-action="become-admin-top">관리자</button>') +
+        '<button class="icon-btn" data-action="leave" title="입장 해제">입장 해제</button></div></header>';
+    }
+    var label = formatDateLabel(project);
+    var tabs = [['share', '콘티'], ['live', '라이브']];
+    if (store.auth.isAdmin()) tabs.push(['edit', '편집']);
     return '<header class="topbar"><div class="toprow">' +
-      '<div class="brand">찬양팀 콘티</div>' +
-      (project && active !== 'projects'
-        ? '<span class="muted small">' + esc(formatDateLabel(project).date) +
-          (project.title ? '-' + esc(project.title) : '') + '</span>' : '') +
-      '<button class="icon-btn" data-action="leave" title="입장 해제">입장 해제</button></div>' +
+      '<button class="icon-btn back-btn" data-action="tab" data-tab="projects" aria-label="프로젝트 목록으로">‹</button>' +
+      '<div class="project-title">' + esc(label.date) +
+        (label.name ? '-' + esc(label.name) : '') + '</div>' +
       '<nav class="tabs">' + tabs.map(function (tab) {
         return '<button class="tab' + (active === tab[0] ? ' active' : '') +
           (tab[0] === 'live' ? ' live-tab' : '') + '" data-action="tab" data-tab="' + tab[0] + '">' +
           tab[1] + '</button>';
-      }).join('') + '</nav></header>';
+      }).join('') + '</nav></div></header>';
   }
 
   function bindTopbar() {
@@ -214,6 +218,10 @@
         }
         go('share', project.id, clampSongIndex(project, route.songIndex));
       });
+    });
+    var becomeAdmin = app.querySelector('[data-action="become-admin-top"]');
+    if (becomeAdmin) becomeAdmin.addEventListener('click', function () {
+      askAdminPin(function () { render(); });
     });
     var leave = app.querySelector('[data-action="leave"]');
     if (leave) leave.addEventListener('click', function () {
@@ -380,7 +388,7 @@
       (options.live ? '' : '') +
       '<span class="song-title">' + esc(song ? (song.title || '돌발 악보') : '곡 없음') + '</span>' +
       '<span class="song-meta">' + (song
-        ? [song.key ? 'Key ' + song.key : '', song.bpm ? 'BPM ' + song.bpm : ''].filter(Boolean).join(' · ')
+        ? song.key ? 'Key ' + song.key : ''
         : '') + '</span></div>' +
       (store.isOffline() ? '<div class="offline-banner">연결 끊김 · 마지막 악보 표시 중</div>' : '') +
       '<div class="sheet-wrap">' + overlay +
@@ -393,7 +401,9 @@
         : '') +
       '</div></div>' +
       '<section class="song-info">' +
-      (song && song.form ? '<div class="form">' + esc(song.form) + '</div>' : '') +
+      (song && (song.bpm || song.key) ? '<div class="form">BPM : ' + esc(song.bpm || '-') +
+        (song.key ? ' &nbsp;·&nbsp; Key : ' + esc(song.key) : '') + '</div>' : '') +
+      (song && song.form ? '<div class="form">송폼 : ' + esc(song.form) + '</div>' : '') +
       (song && song.notes ? '<div class="notes">' + esc(song.notes) + '</div>' : '') +
       videos + '</section>' +
       (options.live && liveRole === 'member' && livePersonalIndex !== null

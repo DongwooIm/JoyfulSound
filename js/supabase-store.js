@@ -146,6 +146,12 @@
 
   function fetchAll() {
     if (!role) return Promise.resolve(cache);
+    // 저장(악보 업로드 포함)이 진행 중이면 끝난 뒤에 조회한다.
+    // 중간 상태로 캐시를 덮으면 방금 추가한 곡이 화면에서 사라진다.
+    return saveChain.then(function () { return fetchAllNow(); }, function () { return fetchAllNow(); });
+  }
+
+  function fetchAllNow() {
     return Promise.all([
       client.from('projects').select('*').order('worship_date', { ascending: false }),
       client.from('songs').select('*').order('position', { ascending: true }),
