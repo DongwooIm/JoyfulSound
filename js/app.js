@@ -389,7 +389,7 @@
     if (options.live) {
       liveControls = '<div class="spacer"></div>' + (liveRole === 'admin'
         ? '<button class="chip" data-action="emergency">+ 돌발 악보</button>' +
-          '<button class="chip" data-action="lock-admin">잠금</button>'
+          '<button class="chip" data-action="lock-admin">관리자 해제</button>'
         : '<button class="chip" data-action="become-admin">관리자 전환</button>');
     }
 
@@ -606,7 +606,7 @@
     if (options.live) {
       liveControls = '<div class="spacer"></div>' + (liveRole === 'admin'
         ? '<button class="chip" data-action="emergency">+ 돌발 악보</button>' +
-          '<button class="chip" data-action="lock-admin">잠금</button>'
+          '<button class="chip" data-action="lock-admin">관리자 해제</button>'
         : '<button class="chip" data-action="become-admin">관리자 전환</button>');
     }
 
