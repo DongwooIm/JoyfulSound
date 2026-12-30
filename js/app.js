@@ -443,7 +443,7 @@
     }
   }
 
-  function bindSheetGestures(onSwipePage) {
+  function bindSheetGestures(onSwipeSong, canPrev, canNext) {
     var viewport = document.getElementById('sheet-viewport');
     if (!viewport) return;
     var pointers = new Map();
@@ -451,7 +451,9 @@
     var startScale = 1;
     var lastTap = 0;
     var dragStart = null;
-    var swipeStartX = null;
+    var swipeStart = null;
+
+    function sheetImg() { return document.getElementById('sheet-img'); }
 
     viewport.addEventListener('pointerdown', function (event) {
       viewport.setPointerCapture(event.pointerId);
@@ -460,9 +462,12 @@
         var pts = Array.from(pointers.values());
         startDistance = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
         startScale = zoom.scale;
+        swipeStart = null;
+        var img = sheetImg();
+        if (img) { img.style.transition = ''; img.style.transform = ''; }
       } else if (pointers.size === 1) {
         dragStart = { x: event.clientX, y: event.clientY, zoomX: zoom.x, zoomY: zoom.y };
-        swipeStartX = event.clientX;
+        swipeStart = { x: event.clientX, y: event.clientY, time: Date.now() };
         var now = Date.now();
         if (now - lastTap < 320) {
           zoom = zoom.scale > 1 ? { scale: 1, x: 0, y: 0 } : { scale: 2.5, x: 0, y: 0 };
@@ -486,17 +491,47 @@
         zoom.x = dragStart.zoomX + event.clientX - dragStart.x;
         zoom.y = dragStart.zoomY + event.clientY - dragStart.y;
         applyZoom();
+      } else if (pointers.size === 1 && swipeStart && zoom.scale === 1) {
+        var dx = event.clientX - swipeStart.x;
+        var dy = event.clientY - swipeStart.y;
+        if (Math.abs(dx) > Math.abs(dy)) {
+          var img = sheetImg();
+          if (img) {
+            var resisted = (dx < 0 && !canNext) || (dx > 0 && !canPrev) ? dx * 0.35 : dx;
+            img.style.transition = 'none';
+            img.style.transform = 'translateX(' + resisted + 'px)';
+          }
+        }
       }
     });
 
     function endPointer(event) {
       var wasSingle = pointers.size === 1;
       pointers.delete(event.pointerId);
-      if (wasSingle && zoom.scale === 1 && swipeStartX !== null) {
-        var dx = event.clientX - swipeStartX;
-        if (Math.abs(dx) > 56) onSwipePage(dx < 0 ? 1 : -1);
+      if (wasSingle && zoom.scale === 1 && swipeStart) {
+        var dx = event.clientX - swipeStart.x;
+        var dy = event.clientY - swipeStart.y;
+        var elapsed = Math.max(1, Date.now() - swipeStart.time);
+        var velocity = Math.abs(dx) / elapsed;
+        var threshold = Math.min(viewport.clientWidth * 0.25, 110);
+        var direction = dx < 0 ? 1 : -1;
+        var canMove = direction > 0 ? canNext : canPrev;
+        var img = sheetImg();
+        if (canMove && Math.abs(dx) > Math.abs(dy) &&
+            (Math.abs(dx) >= threshold || (Math.abs(dx) >= 40 && velocity >= 0.5))) {
+          if (img) {
+            img.style.transition = 'transform .18s ease-out';
+            img.style.transform = 'translateX(' + (direction > 0 ? -viewport.clientWidth : viewport.clientWidth) + 'px)';
+            setTimeout(function () { onSwipeSong(direction); }, 180);
+          } else {
+            onSwipeSong(direction);
+          }
+        } else if (img) {
+          img.style.transition = 'transform .2s ease-out';
+          img.style.transform = '';
+        }
       }
-      if (pointers.size === 0) { dragStart = null; swipeStartX = null; renderZoomIndicator(); }
+      if (pointers.size === 0) { dragStart = null; swipeStart = null; renderZoomIndicator(); }
     }
     viewport.addEventListener('pointerup', endPointer);
     viewport.addEventListener('pointercancel', endPointer);
@@ -538,7 +573,7 @@
     var pageNext = app.querySelector('[data-action="page-next"]');
     if (pagePrev) pagePrev.addEventListener('click', function () { movePage(-1); });
     if (pageNext) pageNext.addEventListener('click', function () { movePage(1); });
-    bindSheetGestures(movePage);
+    bindSheetGestures(moveSong, songIndex > 0, songIndex < project.songs.length - 1);
   }
 
   /* ---------- 콘티 공유 뷰 ---------- */
