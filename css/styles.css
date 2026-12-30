@@ -176,3 +176,17 @@ label.field { display: grid; gap: 6px; font-weight: 800; font-size: 14px; }
   .tab { padding: 6px 10px; font-size: 13px; }
   .song-info { font-size: 16px; }
 }
+
+.song-bpm { font-size: 16px; font-weight: 800; color: #1e40af; white-space: nowrap; }
+
+.sheet-wrap { position: relative; }
+.sheet-nav {
+  position: absolute; top: 50%; transform: translateY(-50%); z-index: 3;
+  width: 34px; height: 64px; border: 0; border-radius: 10px;
+  background: rgba(255,255,255,.55); color: #334155;
+  font-size: 30px; line-height: 1; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+}
+.sheet-nav.prev { left: 4px; }
+.sheet-nav.next { right: 4px; }
+.sheet-nav:disabled { opacity: .25; }

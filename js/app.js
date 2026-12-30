@@ -407,9 +407,8 @@
       (options.live ? '' : '') +
       '<span class="song-title">' + (song ? (songIndex + 1) + '. ' : '') +
       esc(song ? (song.title || '돌발 악보') : '곡 없음') + '</span>' +
-      '<span class="song-meta">' + (song
-        ? song.key ? 'Key ' + song.key : ''
-        : '') + '</span></div>' +
+      '<span class="song-bpm">' + (song && song.bpm ? 'BPM ' + esc(song.bpm) : '') + '</span>' +
+      '<span class="song-meta">' + (song && song.key ? 'Key ' + esc(song.key) : '') + '</span></div>' +
       (store.isOffline() ? '<div class="offline-banner">연결 끊김 · 마지막 악보 표시 중</div>' : '') +
       '<div class="sheet-wrap">' + overlay +
       '<div class="sheet-viewport" id="sheet-viewport">' + sheet +
@@ -419,452 +418,17 @@
           '<span class="small">' + (pageIndex + 1) + ' / ' + pageCount + '</span>' +
           '<button data-action="page-next" aria-label="다음 페이지">›</button></div>'
         : '') +
-      '</div></div>' +
+      '</div>' +
+      '<button class="sheet-nav prev" data-action="song-prev" aria-label="이전 곡"' + (songIndex <= 0 ? ' disabled' : '') + '>&lsaquo;</button>' +
+      '<button class="sheet-nav next" data-action="song-next" aria-label="다음 곡"' + (songIndex >= project.songs.length - 1 ? ' disabled' : '') + '>&rsaquo;</button>' +
+      '</div>' +
       '<section class="song-info">' +
-      (song && (song.bpm || song.key) ? '<div class="form">BPM : ' + esc(song.bpm || '-') +
-        (song.key ? ' &nbsp;·&nbsp; Key : ' + esc(song.key) : '') + '</div>' : '') +
       (song && song.form ? '<div class="form">송폼 : ' + esc(song.form) + '</div>' : '') +
       (song && song.notes ? '<div class="notes">' + esc(song.notes) + '</div>' : '') +
       videos + '</section>' +
       (options.live && liveRole === 'member' && livePersonalIndex !== null
         ? '<div style="padding:8px 16px"><button class="btn secondary" data-action="return-live" style="width:100%">현재 곡으로 돌아가기</button></div>'
         : '') +
-      '<nav class="song-nav">' +
-      '<button class="btn secondary nav-arrow" data-action="song-prev" ' + (songIndex <= 0 ? 'disabled' : '') + ' aria-label="이전 곡">‹</button>' +
-      '<span class="position">' + (project.songs.length ? (songIndex + 1) + ' / ' + project.songs.length : '0 / 0') + '</span>' +
-      '<button class="btn secondary nav-arrow" data-action="song-next" ' +
-        (songIndex >= project.songs.length - 1 ? 'disabled' : '') + ' aria-label="다음 곡">›</button></nav>';
-  }
-
-  function applyZoom() {
-    var img = document.getElementById('sheet-img');
-    if (img) {
-      img.style.transform = 'translate(' + zoom.x + 'px,' + zoom.y + 'px) scale(' + zoom.scale + ')';
-    }
-  }
-
-  function bindSheetGestures(onSwipeSong, canPrev, canNext) {
-    var viewport = document.getElementById('sheet-viewport');
-    if (!viewport) return;
-    var pointers = new Map();
-    var startDistance = 0;
-    var startScale = 1;
-    var lastTap = 0;
-    var dragStart = null;
-    var swipeStart = null;
-
-    function sheetImg() { return document.getElementById('sheet-img'); }
-
-    viewport.addEventListener('pointerdown', function (event) {
-      if (event.pointerType === 'touch') return;
-      viewport.setPointerCapture(event.pointerId);
-      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-      if (pointers.size === 2) {
-        var pts = Array.from(pointers.values());
-        startDistance = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-        startScale = zoom.scale;
-        swipeStart = null;
-        var img = sheetImg();
-        if (img) { img.style.transition = ''; img.style.transform = ''; }
-      } else if (pointers.size === 1) {
-        dragStart = { x: event.clientX, y: event.clientY, zoomX: zoom.x, zoomY: zoom.y };
-        swipeStart = { x: event.clientX, y: event.clientY, time: Date.now() };
-        var now = Date.now();
-        if (now - lastTap < 320) {
-          zoom = zoom.scale > 1 ? { scale: 1, x: 0, y: 0 } : { scale: 2.5, x: 0, y: 0 };
-          applyZoom();
-          renderZoomIndicator();
-        }
-        lastTap = now;
-      }
-    });
-
-    viewport.addEventListener('pointermove', function (event) {
-      if (event.pointerType === 'touch') return;
-      if (!pointers.has(event.pointerId)) return;
-      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-      if (pointers.size === 2 && startDistance > 0) {
-        var pts = Array.from(pointers.values());
-        var distance = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-        zoom.scale = Math.max(1, Math.min(4, startScale * distance / startDistance));
-        if (zoom.scale === 1) { zoom.x = 0; zoom.y = 0; }
-        applyZoom();
-      } else if (pointers.size === 1 && dragStart && zoom.scale > 1) {
-        zoom.x = dragStart.zoomX + event.clientX - dragStart.x;
-        zoom.y = dragStart.zoomY + event.clientY - dragStart.y;
-        applyZoom();
-      } else if (pointers.size === 1 && swipeStart && zoom.scale === 1) {
-        var dx = event.clientX - swipeStart.x;
-        var dy = event.clientY - swipeStart.y;
-        if (Math.abs(dx) > Math.abs(dy)) {
-          var img = sheetImg();
-          if (img) {
-            var resisted = (dx < 0 && !canNext) || (dx > 0 && !canPrev) ? dx * 0.35 : dx;
-            img.style.transition = 'none';
-            img.style.transform = 'translateX(' + resisted + 'px)';
-          }
-        }
-      }
-    });
-
-    function endPointer(event) {
-      if (event.pointerType === 'touch') return;
-      var wasSingle = pointers.size === 1;
-      pointers.delete(event.pointerId);
-      if (wasSingle && zoom.scale === 1 && swipeStart) {
-        var dx = event.clientX - swipeStart.x;
-        var dy = event.clientY - swipeStart.y;
-        var elapsed = Math.max(1, Date.now() - swipeStart.time);
-        var velocity = Math.abs(dx) / elapsed;
-        var threshold = Math.min(viewport.clientWidth * 0.25, 110);
-        var direction = dx < 0 ? 1 : -1;
-        var canMove = direction > 0 ? canNext : canPrev;
-        var img = sheetImg();
-        if (canMove && Math.abs(dx) > Math.abs(dy) &&
-            (Math.abs(dx) >= threshold || (Math.abs(dx) >= 40 && velocity >= 0.5))) {
-          if (img) {
-            img.style.transition = 'transform .18s ease-out';
-            img.style.transform = 'translateX(' + (direction > 0 ? -viewport.clientWidth : viewport.clientWidth) + 'px)';
-            setTimeout(function () { onSwipeSong(direction); }, 180);
-          } else {
-            onSwipeSong(direction);
-          }
-        } else if (img) {
-          img.style.transition = 'transform .2s ease-out';
-          img.style.transform = '';
-        }
-      }
-      if (pointers.size === 0) { dragStart = null; swipeStart = null; renderZoomIndicator(); }
-    }
-    viewport.addEventListener('pointerup', endPointer);
-    viewport.addEventListener('pointercancel', endPointer);
-
-    /* 터치 전용 처리: 일부 태블릿 브라우저에서 pointer 이벤트가
-       중간에 취소되는 경우가 있어 touch 이벤트로 직접 받는다. */
-    var touchSwipe = null;
-    var touchPinch = null;
-    var touchDrag = null;
-    viewport.addEventListener('touchstart', function (event) {
-      if (event.touches.length === 2) {
-        var a = event.touches[0], b = event.touches[1];
-        touchPinch = {
-          distance: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
-          scale: zoom.scale
-        };
-        touchSwipe = null;
-        var img = sheetImg();
-        if (img) { img.style.transition = ''; img.style.transform = ''; }
-      } else if (event.touches.length === 1) {
-        var t = event.touches[0];
-        touchSwipe = { x: t.clientX, y: t.clientY, time: Date.now() };
-        touchDrag = { x: t.clientX, y: t.clientY, zoomX: zoom.x, zoomY: zoom.y };
-        var now = Date.now();
-        if (now - lastTap < 320) {
-          zoom = zoom.scale > 1 ? { scale: 1, x: 0, y: 0 } : { scale: 2.5, x: 0, y: 0 };
-          applyZoom();
-          renderZoomIndicator();
-        }
-        lastTap = now;
-      }
-    }, { passive: true });
-
-    viewport.addEventListener('touchmove', function (event) {
-      event.preventDefault();
-      if (event.touches.length === 2 && touchPinch) {
-        var a = event.touches[0], b = event.touches[1];
-        var distance = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
-        zoom.scale = Math.max(1, Math.min(4, touchPinch.scale * distance / touchPinch.distance));
-        if (zoom.scale === 1) { zoom.x = 0; zoom.y = 0; }
-        applyZoom();
-      } else if (event.touches.length === 1 && touchSwipe) {
-        var t = event.touches[0];
-        if (zoom.scale > 1 && touchDrag) {
-          zoom.x = touchDrag.zoomX + t.clientX - touchDrag.x;
-          zoom.y = touchDrag.zoomY + t.clientY - touchDrag.y;
-          applyZoom();
-        } else {
-          var dx = t.clientX - touchSwipe.x;
-          var dy = t.clientY - touchSwipe.y;
-          if (Math.abs(dx) > Math.abs(dy)) {
-            var img = sheetImg();
-            if (img) {
-              var resisted = (dx < 0 && !canNext) || (dx > 0 && !canPrev) ? dx * 0.35 : dx;
-              img.style.transition = 'none';
-              img.style.transform = 'translateX(' + resisted + 'px)';
-            }
-          }
-        }
-      }
-    }, { passive: false });
-
-    function endTouch(event) {
-      if (touchSwipe && zoom.scale === 1 && event.changedTouches.length) {
-        var t = event.changedTouches[0];
-        var dx = t.clientX - touchSwipe.x;
-        var dy = t.clientY - touchSwipe.y;
-        var elapsed = Math.max(1, Date.now() - touchSwipe.time);
-        var velocity = Math.abs(dx) / elapsed;
-        var threshold = Math.min(viewport.clientWidth * 0.25, 110);
-        var direction = dx < 0 ? 1 : -1;
-        var canMove = direction > 0 ? canNext : canPrev;
-        var img = sheetImg();
-        if (canMove && Math.abs(dx) > Math.abs(dy) &&
-            (Math.abs(dx) >= threshold || (Math.abs(dx) >= 40 && velocity >= 0.5))) {
-          if (img) {
-            img.style.transition = 'transform .18s ease-out';
-            img.style.transform = 'translateX(' + (direction > 0 ? -viewport.clientWidth : viewport.clientWidth) + 'px)';
-            setTimeout(function () { onSwipeSong(direction); }, 180);
-          } else {
-            onSwipeSong(direction);
-          }
-        } else if (img) {
-          img.style.transition = 'transform .2s ease-out';
-          img.style.transform = '';
-        }
-      }
-      touchSwipe = null;
-      touchPinch = null;
-      touchDrag = null;
-      renderZoomIndicator();
-    }
-    viewport.addEventListener('touchend', endTouch);
-    viewport.addEventListener('touchcancel', endTouch);
-    applyZoom();
-  }
-
-  function renderZoomIndicator() {
-    var viewport = document.getElementById('sheet-viewport');
-    if (!viewport) return;
-    var old = viewport.querySelector('.zoom-indicator');
-    if (old) old.remove();
-    if (zoom.scale > 1) {
-      var el = document.createElement('span');
-      el.className = 'zoom-indicator';
-      el.textContent = zoom.scale.toFixed(1) + '×';
-      viewport.appendChild(el);
-    }
-  }
-
-  function bindSheetView(project, songIndex, options) {
-    function moveSong(delta) {
-      var next = clampSongIndex(project, songIndex + delta);
-      options.onSongChange(next);
-    }
-    function movePage(delta) {
-      var song = project.songs[songIndex];
-      if (!song) return;
-      var next = route.pageIndex + delta;
-      if (next < 0 || next >= song.pages.length) return;
-      route.pageIndex = next;
-      resetZoom();
-      render();
-    }
-    var prev = app.querySelector('[data-action="song-prev"]');
-    var next = app.querySelector('[data-action="song-next"]');
-    if (prev) prev.addEventListener('click', function () { moveSong(-1); });
-    if (next) next.addEventListener('click', function () { moveSong(1); });
-    var pagePrev = app.querySelector('[data-action="page-prev"]');
-    var pageNext = app.querySelector('[data-action="page-next"]');
-    if (pagePrev) pagePrev.addEventListener('click', function () { movePage(-1); });
-    if (pageNext) pageNext.addEventListener('click', function () { movePage(1); });
-    bindSheetGestures(moveSong, songIndex > 0, songIndex < project.songs.length - 1);
-  }
-
-  /* ---------- 콘티 공유 뷰 ---------- */
-
-  function renderShare() {
-    var project = currentProject();
-    if (!project) { go('projects'); return; }
-    route.projectId = project.id;
-    route.songIndex = clampSongIndex(project, route.songIndex);
-    requestWakeLock();
-    app.innerHTML = topbar('share') + '<main>' +
-      sheetViewHtml(project, route.songIndex, { live: false }) + '</main>';
-    bindTopbar();
-    bindSheetView(project, route.songIndex, {
-      onSongChange: function (next) {
-        route.songIndex = next;
-        route.pageIndex = 0;
-        resetZoom();
-        render();
-      }
-    });
-  }
-
-  /* ---------- 예배 실황 뷰 ---------- */
-
-  function renderLive() {
-    var project = currentProject();
-    if (!project) { go('projects'); return; }
-    route.projectId = project.id;
-    requestWakeLock();
-
-    var liveIndex = data.live.projectId === project.id
-      ? clampSongIndex(project, data.live.songIndex || 0) : 0;
-    var shownIndex = liveRole === 'member' && livePersonalIndex !== null
-      ? clampSongIndex(project, livePersonalIndex) : liveIndex;
-    route.songIndex = shownIndex;
-
-    app.innerHTML = topbar('live') + '<main class="live-mode">' +
-      sheetViewHtml(project, shownIndex, { live: true }) + '</main>';
-    bindTopbar();
-    bindSheetView(project, shownIndex, {
-      onSongChange: function (next) {
-        route.pageIndex = 0;
-        resetZoom();
-        if (liveRole === 'admin') {
-          data.live = store.live.set(project.id, next);
-          livePersonalIndex = null;
-        } else {
-          livePersonalIndex = next === liveIndex ? null : next;
-        }
-        render();
-      }
-    });
-
-    var becomeAdmin = app.querySelector('[data-action="become-admin"]');
-    if (becomeAdmin) becomeAdmin.addEventListener('click', function () {
-      askAdminPin(function () {
-        liveRole = 'admin';
-        livePersonalIndex = null;
-        render();
-      });
-    });
-    var lockAdmin = app.querySelector('[data-action="lock-admin"]');
-    if (lockAdmin) lockAdmin.addEventListener('click', function () {
-      store.auth.lockAdmin();
-      liveRole = 'member';
-      render();
-    });
-    var emergency = app.querySelector('[data-action="emergency"]');
-    if (emergency) emergency.addEventListener('click', function () {
-      openEmergencyForm(project, shownIndex);
-    });
-    var returnLive = app.querySelector('[data-action="return-live"]');
-    if (returnLive) returnLive.addEventListener('click', function () {
-      livePersonalIndex = null;
-      route.pageIndex = 0;
-      resetZoom();
-      render();
-    });
-  }
-
-  function openEmergencyForm(project) {
-    var pages = [];
-    openModal(
-      '<h2>돌발 악보 추가</h2>' +
-      '<label class="upload-box">악보 이미지 선택<input type="file" id="emergency-file" accept="image/*" multiple></label>' +
-      '<div class="thumb-row" id="emergency-thumbs"></div>' +
-      '<div class="actions"><button class="btn secondary" data-cancel>취소</button>' +
-      '<button class="btn" id="emergency-save" disabled>저장하고 이동</button></div>'
-    );
-    modalRoot.querySelector('[data-cancel]').addEventListener('click', closeModal);
-    document.getElementById('emergency-file').addEventListener('change', function (event) {
-      readFiles(event.target.files).then(function (result) {
-        pages = result;
-        document.getElementById('emergency-thumbs').innerHTML = pages.map(function (page) {
-          return '<img src="' + page + '" alt="">';
-        }).join('');
-        document.getElementById('emergency-save').disabled = !pages.length;
-      });
-    });
-    document.getElementById('emergency-save').addEventListener('click', function () {
-      if (!pages.length) return;
-      var song = {
-        id: uid(), title: '', key: '', bpm: '', form: '', notes: '',
-        videos: [], pages: pages, emergency: true
-      };
-      project.songs.splice(songIndex + 1, 0, song);
-      songIndex += 1;
-      pageIndex = 0;
-      followingLive = true;
-      persist();
-      closeModal();
-      store.live.set(project.id, songIndex);
-      render();
-      toast('돌발 악보로 이동했어요.');
-    });
-  }
-
-  function askAdminPin(onSuccess) {
-    if (store.auth.isAdmin()) { onSuccess(); return; }
-    openModal(
-      '<h2>관리자 PIN</h2>' +
-      '<p class="muted small">편집과 실황 제어는 관리자만 할 수 있어요.' +
-      (store.isRemote ? '' : ' (프로토타입 샘플 PIN: 0000)') + '</p>' +
-      '<input id="pin-input" class="code-input" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN">' +
-      '<div class="error" id="pin-error"></div>' +
-      '<div class="actions"><button class="btn secondary" data-cancel>취소</button>' +
-      '<button class="btn" data-confirm>확인</button></div>'
-    );
-    var input = document.getElementById('pin-input');
-    function submit() {
-      Promise.resolve(store.auth.checkAdminPin(input.value)).then(function (ok) {
-        if (ok) {
-          closeModal();
-          onSuccess();
-        } else {
-          document.getElementById('pin-error').textContent = 'PIN이 맞지 않아요.';
-          input.select();
-        }
-      }).catch(function (err) {
-        document.getElementById('pin-error').textContent =
-          (err && err.message) || 'PIN을 확인하지 못했어요.';
-        input.select();
-      });
-    }
-    modalRoot.querySelector('[data-cancel]').addEventListener('click', closeModal);
-    modalRoot.querySelector('[data-confirm]').addEventListener('click', submit);
-    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') submit(); });
-  }
-
-  /* ---------- 이미지 업로드 ---------- */
-
-  function readImageFile(file) {
-    return new Promise(function (resolve, reject) {
-      var reader = new FileReader();
-      reader.onerror = reject;
-      reader.onload = function () {
-        var img = new Image();
-        img.onerror = reject;
-        img.onload = function () {
-          var maxWidth = 1400;
-          var scale = Math.min(1, maxWidth / img.naturalWidth);
-          if (scale === 1 && file.size < 700 * 1024) { resolve(reader.result); return; }
-          var canvas = document.createElement('canvas');
-          canvas.width = Math.round(img.naturalWidth * scale);
-          canvas.height = Math.round(img.naturalHeight * scale);
-          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-          resolve(canvas.toDataURL('image/jpeg', 0.82));
-        };
-        img.src = reader.result;
-      };
-      reader.readAsDataURL(file);
-    });
-  }
-
-  /* ---------- 상단 바 ---------- */
-
-  function topbar(active) {
-    var project = currentProject();
-    if (active === 'projects' || !project) {
-      return '<header class="topbar"><div class="toprow">' +
-        '<div class="brand">찬양팀 콘티</div>' +
-        (store.auth.isAdmin() ? '' : '<button class="icon-btn" data-action="become-admin-top">관리자</button>') +
-        '<button class="icon-btn" data-action="leave" title="입장 해제">입장 해제</button></div></header>';
-    }
-    var label = formatDateLabel(project);
-    var tabs = [['share', '콘티'], ['live', '라이브']];
-    if (store.auth.isAdmin()) tabs.push(['edit', '편집']);
-    return '<header class="topbar"><div class="toprow">' +
-      '<button class="icon-btn back-btn" data-action="tab" data-tab="projects" aria-label="프로젝트 목록으로">‹</button>' +
-      '<div class="project-title">' + esc(label.date) +
-        (label.name ? '-' + esc(label.name) : '') + '</div>' +
-      '<nav class="tabs">' + tabs.map(function (tab) {
-        return '<button class="tab' + (active === tab[0] ? ' active' : '') +
-          (tab[0] === 'live' ? ' live-tab' : '') + '" data-action="tab" data-tab="' + tab[0] + '">' +
-          tab[1] + '</button>';
-      }).join('') + '</nav>' +
       (store.auth.isAdmin() ? '' : '<button class="icon-btn" data-action="become-admin-top">관리자</button>') +
       '</div></header>';
   }
@@ -1062,9 +626,8 @@
       (options.live ? '' : '') +
       '<span class="song-title">' + (song ? (songIndex + 1) + '. ' : '') +
       esc(song ? (song.title || '돌발 악보') : '곡 없음') + '</span>' +
-      '<span class="song-meta">' + (song
-        ? song.key ? 'Key ' + song.key : ''
-        : '') + '</span></div>' +
+      '<span class="song-bpm">' + (song && song.bpm ? 'BPM ' + esc(song.bpm) : '') + '</span>' +
+      '<span class="song-meta">' + (song && song.key ? 'Key ' + esc(song.key) : '') + '</span></div>' +
       (store.isOffline() ? '<div class="offline-banner">연결 끊김 · 마지막 악보 표시 중</div>' : '') +
       '<div class="sheet-wrap">' + overlay +
       '<div class="sheet-viewport" id="sheet-viewport">' + sheet +
@@ -1074,21 +637,18 @@
           '<span class="small">' + (pageIndex + 1) + ' / ' + pageCount + '</span>' +
           '<button data-action="page-next" aria-label="다음 페이지">›</button></div>'
         : '') +
-      '</div></div>' +
+      '</div>' +
+      '<button class="sheet-nav prev" data-action="song-prev" aria-label="이전 곡"' + (songIndex <= 0 ? ' disabled' : '') + '>&lsaquo;</button>' +
+      '<button class="sheet-nav next" data-action="song-next" aria-label="다음 곡"' + (songIndex >= project.songs.length - 1 ? ' disabled' : '') + '>&rsaquo;</button>' +
+      '</div>' +
       '<section class="song-info">' +
-      (song && (song.bpm || song.key) ? '<div class="form">BPM : ' + esc(song.bpm || '-') +
-        (song.key ? ' &nbsp;·&nbsp; Key : ' + esc(song.key) : '') + '</div>' : '') +
       (song && song.form ? '<div class="form">송폼 : ' + esc(song.form) + '</div>' : '') +
       (song && song.notes ? '<div class="notes">' + esc(song.notes) + '</div>' : '') +
       videos + '</section>' +
       (options.live && liveRole === 'member' && livePersonalIndex !== null
         ? '<div style="padding:8px 16px"><button class="btn secondary" data-action="return-live" style="width:100%">현재 곡으로 돌아가기</button></div>'
         : '') +
-      '<nav class="song-nav">' +
-      '<button class="btn secondary nav-arrow" data-action="song-prev" ' + (songIndex <= 0 ? 'disabled' : '') + ' aria-label="이전 곡">‹</button>' +
-      '<span class="position">' + (project.songs.length ? (songIndex + 1) + ' / ' + project.songs.length : '0 / 0') + '</span>' +
-      '<button class="btn secondary nav-arrow" data-action="song-next" ' +
-        (songIndex >= project.songs.length - 1 ? 'disabled' : '') + ' aria-label="다음 곡">›</button></nav>';
+      '';
   }
 
   function applyZoom() {
