@@ -3,7 +3,7 @@
 // 네트워크로만 가져온다. 코드는 네트워크 우선이라 새 배포가 바로 반영되고,
 // 오프라인일 때만 캐시된 껍데기로 앱이 열린다.
 
-const CACHE = 'joyfulsound-shell-v1';
+const CACHE = 'joyfulsound-shell-v2';
 const SHELL = [
   './',
   'index.html',
@@ -38,7 +38,7 @@ self.addEventListener('fetch', (event) => {
   // 같은 출처의 GET만 다룬다. Supabase 등 외부 요청은 그대로 통과.
   if (event.request.method !== 'GET' || url.origin !== self.location.origin) return;
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, { cache: 'no-cache' })
       .then((response) => {
         if (response.ok) {
           const copy = response.clone();
