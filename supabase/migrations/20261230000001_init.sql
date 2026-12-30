@@ -95,6 +95,14 @@ alter table public.auth_attempts enable row level security;
 -- auth_attempts에는 정책을 만들지 않는다: 클라이언트 접근 전면 차단,
 -- service role(Edge Function)만 RLS를 우회해 접근한다.
 
+-- Data API 접근 권한: 프로젝트 생성 시 'Grant API access to new tables
+-- automatically'를 꺼도 동작하도록 명시적으로 부여한다.
+-- 실제 행 접근은 아래 RLS 정책이 통제한다. 익명 로그인 사용자도
+-- authenticated 역할이다.
+grant select, insert, update, delete
+  on public.projects, public.songs, public.sheet_pages, public.live_state
+  to authenticated;
+
 -- JWT의 praise_role 클레임 읽기
 create or replace function public.praise_role()
 returns text

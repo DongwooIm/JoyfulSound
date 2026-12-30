@@ -12,6 +12,6 @@
  * service_role 키는 절대 여기에 넣지 말 것. 그 키는 Edge Function 안에서만 쓴다.
  */
 window.PraiseConfig = {
-  SUPABASE_URL: '',
-  SUPABASE_ANON_KEY: ''
+  SUPABASE_URL: 'https://vhsbbttzzdspjrheiqci.supabase.co',
+  SUPABASE_ANON_KEY: 'sb_publishable_3HP5UJbANJpzlb3B9LhHpA_3sTn9uY3'
 };
