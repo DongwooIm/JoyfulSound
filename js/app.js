@@ -385,15 +385,12 @@
       : '<div class="sheet-empty">악보가 아직 없어요.<br>편집 페이지에서 악보 이미지를 올려주세요.</div>';
 
     var overlay = '';
+    var liveControls = '';
     if (options.live) {
-      overlay = '<div class="live-overlay"><span class="live-badge">LIVE</span>' +
-        (liveRole === 'admin'
-          ? '<span class="chip admin">관리자</span><div class="spacer"></div>' +
-            '<button class="chip" data-action="emergency">+ 돌발 악보</button>' +
-            '<button class="chip" data-action="lock-admin">잠금</button>'
-          : '<span class="chip">팀원</span><div class="spacer"></div>' +
-            '<button class="chip" data-action="become-admin">관리자 전환</button>') +
-        '</div>';
+      liveControls = '<div class="spacer"></div>' + (liveRole === 'admin'
+        ? '<button class="chip" data-action="emergency">+ 돌발 악보</button>' +
+          '<button class="chip" data-action="lock-admin">잠금</button>'
+        : '<button class="chip" data-action="become-admin">관리자 전환</button>');
     }
 
     var videos = '';
@@ -408,7 +405,8 @@
       '<span class="song-title">' + (song ? (songIndex + 1) + '. ' : '') +
       esc(song ? (song.title || '돌발 악보') : '곡 없음') + '</span>' +
       '<span class="song-bpm">' + (song && song.bpm ? 'BPM ' + esc(song.bpm) : '') + '</span>' +
-      '<span class="song-meta">' + (song && song.key ? 'Key ' + esc(song.key) : '') + '</span></div>' +
+      '<span class="song-meta">' + (song && song.key ? 'Key ' + esc(song.key) : '') + '</span>' +
+      liveControls + '</div>' +
       (store.isOffline() ? '<div class="offline-banner">연결 끊김 · 마지막 악보 표시 중</div>' : '') +
       '<div class="sheet-wrap">' + overlay +
       '<div class="sheet-viewport" id="sheet-viewport">' + sheet +
@@ -604,15 +602,12 @@
       : '<div class="sheet-empty">악보가 아직 없어요.<br>편집 페이지에서 악보 이미지를 올려주세요.</div>';
 
     var overlay = '';
+    var liveControls = '';
     if (options.live) {
-      overlay = '<div class="live-overlay"><span class="live-badge">LIVE</span>' +
-        (liveRole === 'admin'
-          ? '<span class="chip admin">관리자</span><div class="spacer"></div>' +
-            '<button class="chip" data-action="emergency">+ 돌발 악보</button>' +
-            '<button class="chip" data-action="lock-admin">잠금</button>'
-          : '<span class="chip">팀원</span><div class="spacer"></div>' +
-            '<button class="chip" data-action="become-admin">관리자 전환</button>') +
-        '</div>';
+      liveControls = '<div class="spacer"></div>' + (liveRole === 'admin'
+        ? '<button class="chip" data-action="emergency">+ 돌발 악보</button>' +
+          '<button class="chip" data-action="lock-admin">잠금</button>'
+        : '<button class="chip" data-action="become-admin">관리자 전환</button>');
     }
 
     var videos = '';
@@ -627,7 +622,8 @@
       '<span class="song-title">' + (song ? (songIndex + 1) + '. ' : '') +
       esc(song ? (song.title || '돌발 악보') : '곡 없음') + '</span>' +
       '<span class="song-bpm">' + (song && song.bpm ? 'BPM ' + esc(song.bpm) : '') + '</span>' +
-      '<span class="song-meta">' + (song && song.key ? 'Key ' + esc(song.key) : '') + '</span></div>' +
+      '<span class="song-meta">' + (song && song.key ? 'Key ' + esc(song.key) : '') + '</span>' +
+      liveControls + '</div>' +
       (store.isOffline() ? '<div class="offline-banner">연결 끊김 · 마지막 악보 표시 중</div>' : '') +
       '<div class="sheet-wrap">' + overlay +
       '<div class="sheet-viewport" id="sheet-viewport">' + sheet +
