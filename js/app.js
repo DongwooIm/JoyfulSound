@@ -709,6 +709,19 @@
       '<button class="btn" id="save-song">저장</button></div></section>';
   }
 
+  function readSongForm(song) {
+    if (!song || !document.getElementById('song-title')) return;
+    song.title = document.getElementById('song-title').value.trim();
+    song.key = document.getElementById('song-key').value.trim();
+    var bpm = document.getElementById('song-bpm').value;
+    song.bpm = bpm ? Number(bpm) : '';
+    song.form = document.getElementById('song-form').value.trim();
+    song.notes = document.getElementById('song-notes').value.trim();
+    song.videos = Array.from(app.querySelectorAll('[data-video]'))
+      .map(function (input) { return input.value.trim(); })
+      .filter(Boolean).slice(0, 3);
+  }
+
   function bindEditor(project, song) {
     document.getElementById('add-song').addEventListener('click', function () {
       var created = {
@@ -749,6 +762,7 @@
 
     app.querySelectorAll('[data-remove-page]').forEach(function (button) {
       button.addEventListener('click', function () {
+        readSongForm(song);
         song.pages.splice(Number(button.dataset.removePage), 1);
         persist();
         render();
@@ -757,6 +771,7 @@
 
     document.getElementById('song-files').addEventListener('change', function (event) {
       var files = Array.from(event.target.files || []);
+      readSongForm(song);
       Promise.all(files.map(readImageFile)).then(function (images) {
         song.pages = song.pages.concat(images);
         persist();
@@ -766,15 +781,7 @@
     });
 
     document.getElementById('save-song').addEventListener('click', function () {
-      song.title = document.getElementById('song-title').value.trim();
-      song.key = document.getElementById('song-key').value.trim();
-      var bpm = document.getElementById('song-bpm').value;
-      song.bpm = bpm ? Number(bpm) : '';
-      song.form = document.getElementById('song-form').value.trim();
-      song.notes = document.getElementById('song-notes').value.trim();
-      song.videos = Array.from(app.querySelectorAll('[data-video]'))
-        .map(function (input) { return input.value.trim(); })
-        .filter(Boolean).slice(0, 3);
+      readSongForm(song);
       persist();
       editingSongId = null;
       render();
