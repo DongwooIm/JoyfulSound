@@ -421,7 +421,7 @@
       '<button class="sheet-nav next" data-action="song-next" aria-label="다음 곡"' + (songIndex >= project.songs.length - 1 ? ' disabled' : '') + '>&rsaquo;</button>' +
       '</div>' +
       '<section class="song-info">' +
-      (song && song.form ? '<div class="form">송폼 : ' + esc(song.form) + '</div>' : '') +
+      (song && song.form ? '<div class="form">' + esc(song.form) + '</div>' : '') +
       (song && song.notes ? '<div class="notes">' + esc(song.notes) + '</div>' : '') +
       videos + '</section>' +
       (options.live && liveRole === 'member' && livePersonalIndex !== null
@@ -638,7 +638,7 @@
       '<button class="sheet-nav next" data-action="song-next" aria-label="다음 곡"' + (songIndex >= project.songs.length - 1 ? ' disabled' : '') + '>&rsaquo;</button>' +
       '</div>' +
       '<section class="song-info">' +
-      (song && song.form ? '<div class="form">송폼 : ' + esc(song.form) + '</div>' : '') +
+      (song && song.form ? '<div class="form">' + esc(song.form) + '</div>' : '') +
       (song && song.notes ? '<div class="notes">' + esc(song.notes) + '</div>' : '') +
       videos + '</section>' +
       (options.live && liveRole === 'member' && livePersonalIndex !== null
