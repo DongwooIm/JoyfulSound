@@ -810,8 +810,10 @@
   // 편집 중이거나 모달이 열려 있으면 입력 중인 내용을 지키기 위해 건너뛴다.
   if (store.onData) {
     store.onData(function () {
-      data = store.load();
+      // 편집 중에는 data를 서버 캐시로 교체하지 않는다.
+      // 교체하면 입력 중인 곡 객체와 data가 분리돼 저장이 반영되지 않는다.
       if (modalRoot.innerHTML || route.name === 'edit') return;
+      data = store.load();
       render();
     });
   }
