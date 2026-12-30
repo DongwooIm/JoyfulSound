@@ -209,7 +209,9 @@
         return '<button class="tab' + (active === tab[0] ? ' active' : '') +
           (tab[0] === 'live' ? ' live-tab' : '') + '" data-action="tab" data-tab="' + tab[0] + '">' +
           tab[1] + '</button>';
-      }).join('') + '</nav></div></header>';
+      }).join('') + '</nav>' +
+      (store.auth.isAdmin() ? '' : '<button class="icon-btn" data-action="become-admin-top">관리자</button>') +
+      '</div></header>';
   }
 
   function bindTopbar() {
@@ -295,12 +297,14 @@
         '<div class="project-main"><span class="project-date">' + esc(label.date) + '</span>' +
         (label.name ? '<span class="project-name">-' + esc(label.name) + '</span>' : '') +
         '<div class="project-meta">' + project.songs.length + '곡</div></div>' +
-        '<button class="btn secondary small edit-mini" data-edit-project="' + project.id + '">수정</button></div>';
+        (store.auth.isAdmin()
+          ? '<button class="btn secondary small edit-mini" data-edit-project="' + project.id + '">수정</button>'
+          : '') + '</div>';
     }).join('');
 
     app.innerHTML = topbar('projects') +
       '<main class="page"><div class="list-head"><h1>예배 프로젝트</h1><div class="spacer"></div>' +
-      '<button class="btn" id="new-project">+ 새 프로젝트</button></div>' +
+      (store.auth.isAdmin() ? '<button class="btn" id="new-project">+ 새 프로젝트</button>' : '') + '</div>' +
       '<div class="project-list">' + (items || '<p class="muted">아직 프로젝트가 없어요.</p>') + '</div></main>';
     bindTopbar();
 
@@ -319,7 +323,8 @@
         askAdminPin(function () { openProjectForm(projectById(button.dataset.editProject)); });
       });
     });
-    document.getElementById('new-project').addEventListener('click', function () {
+    var newProject = document.getElementById('new-project');
+    if (newProject) newProject.addEventListener('click', function () {
       askAdminPin(function () { openProjectForm(null); });
     });
   }
