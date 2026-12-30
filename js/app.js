@@ -656,7 +656,7 @@
     if (!project) { go('projects'); return; }
     route.projectId = project.id;
     if (!project.songs.some(function (s) { return s.id === editingSongId; })) {
-      editingSongId = project.songs[0] ? project.songs[0].id : null;
+      editingSongId = null;
     }
     var song = project.songs.find(function (s) { return s.id === editingSongId; }) || null;
 
@@ -670,8 +670,7 @@
         '<button class="btn secondary small" data-select-song="' + item.id + '">편집</button></div>';
     }).join('');
 
-    var form = song ? songFormHtml(song) :
-      '<section class="form-card card"><p class="muted">곡을 추가하면 여기서 편집할 수 있어요.</p></section>';
+    var form = song ? songFormHtml(song) : '';
 
     app.innerHTML = topbar('edit') +
       '<main class="page editor-grid">' +
@@ -706,6 +705,7 @@
       '<input id="song-files" type="file" accept="image/*" multiple></label>' +
       '<p class="muted small">여러 장을 한 번에 고를 수 있어요. 큰 이미지는 자동으로 줄여 저장합니다.</p></div>' +
       '<div class="row"><button class="btn danger" id="delete-song">곡 삭제</button><div class="spacer"></div>' +
+      '<button class="btn secondary" id="cancel-song">닫기</button>' +
       '<button class="btn" id="save-song">저장</button></div></section>';
   }
 
@@ -776,14 +776,20 @@
         .map(function (input) { return input.value.trim(); })
         .filter(Boolean).slice(0, 3);
       persist();
+      editingSongId = null;
       render();
       toast('저장했어요.');
+    });
+
+    document.getElementById('cancel-song').addEventListener('click', function () {
+      editingSongId = null;
+      render();
     });
 
     document.getElementById('delete-song').addEventListener('click', function () {
       if (!confirm('이 곡을 삭제할까요?')) return;
       project.songs = project.songs.filter(function (s) { return s.id !== song.id; });
-      editingSongId = project.songs[0] ? project.songs[0].id : null;
+      editingSongId = null;
       persist();
       render();
     });
