@@ -361,6 +361,7 @@
       askConfirm('이 프로젝트와 곡을 모두 삭제할까요?', function () {
         data.projects = data.projects.filter(function (p) { return p.id !== project.id; });
         persist();
+        if (store.deleteProject) store.deleteProject(project.id);
         go('projects');
       });
     });
@@ -812,6 +813,7 @@
         project.songs = project.songs.filter(function (s) { return s.id !== song.id; });
         editingSongId = null;
         persist();
+        if (store.deleteSong) store.deleteSong(song.id);
         render();
         toast('곡을 삭제했어요.');
       });

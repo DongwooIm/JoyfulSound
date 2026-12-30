@@ -315,12 +315,9 @@
     var newProjects = indexById(data.projects);
     var ops = [];
 
-    // 삭제된 프로젝트 (곡/페이지/실황은 FK cascade)
-    Object.keys(oldProjects).forEach(function (id) {
-      if (!newProjects[id]) {
-        ops.push(client.from('projects').delete().eq('id', id));
-      }
-    });
+    // 삭제는 diff로 하지 않는다. 오래된 스냅샷 저장이 그사이 추가된
+    // 프로젝트/곡을 지우는 사고를 막기 위해, 삭제는 deleteProject/
+    // deleteSong 명시 호출로만 한다.
 
     // 프로젝트 upsert
     if (data.projects.length) {
@@ -336,10 +333,6 @@
       data.projects.forEach(function (project) {
         var oldSongs = indexById((oldProjects[project.id] || {}).songs);
         var newSongs = indexById(project.songs);
-
-        Object.keys(oldSongs).forEach(function (id) {
-          if (!newSongs[id]) songOps.push(client.from('songs').delete().eq('id', id));
-        });
 
         project.songs.forEach(function (song, index) {
           songOps.push(client.from('songs').upsert({
@@ -397,6 +390,9 @@
     return Promise.all(uploads).then(function (resolved) {
       song.pages = resolved.map(function (item) { return item.url; });
       var newPaths = resolved.map(function (item) { return item.path; }).filter(Boolean);
+      var unchanged = newPaths.length === oldPaths.length &&
+        newPaths.every(function (path, i) { return path === oldPaths[i]; });
+      if (unchanged) return null;
       var removedPaths = oldPaths.filter(function (path) {
         return newPaths.indexOf(path) === -1;
       });
@@ -447,6 +443,24 @@
     load: function () { return cache; },
     save: save,
     isOffline: function () { return fetchFailed || !navigator.onLine; },
+    deleteSong: function (songId) {
+      saveChain = saveChain.then(function () {
+        return throwIfError(client.from('songs').delete().eq('id', songId));
+      }).then(function () {
+        baseline.projects.forEach(function (p) {
+          p.songs = p.songs.filter(function (s) { return s.id !== songId; });
+        });
+      });
+      return saveChain;
+    },
+    deleteProject: function (projectId) {
+      saveChain = saveChain.then(function () {
+        return throwIfError(client.from('projects').delete().eq('id', projectId));
+      }).then(function () {
+        baseline.projects = baseline.projects.filter(function (p) { return p.id !== projectId; });
+      });
+      return saveChain;
+    },
     onData: function (fn) {
       dataListeners.push(fn);
       return function () {
