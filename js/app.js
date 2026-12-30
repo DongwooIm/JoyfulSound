@@ -456,6 +456,7 @@
     function sheetImg() { return document.getElementById('sheet-img'); }
 
     viewport.addEventListener('pointerdown', function (event) {
+      if (event.pointerType === 'touch') return;
       viewport.setPointerCapture(event.pointerId);
       pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
       if (pointers.size === 2) {
@@ -479,6 +480,7 @@
     });
 
     viewport.addEventListener('pointermove', function (event) {
+      if (event.pointerType === 'touch') return;
       if (!pointers.has(event.pointerId)) return;
       pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
       if (pointers.size === 2 && startDistance > 0) {
@@ -506,6 +508,7 @@
     });
 
     function endPointer(event) {
+      if (event.pointerType === 'touch') return;
       var wasSingle = pointers.size === 1;
       pointers.delete(event.pointerId);
       if (wasSingle && zoom.scale === 1 && swipeStart) {
@@ -535,6 +538,97 @@
     }
     viewport.addEventListener('pointerup', endPointer);
     viewport.addEventListener('pointercancel', endPointer);
+
+    /* 터치 전용 처리: 일부 태블릿 브라우저에서 pointer 이벤트가
+       중간에 취소되는 경우가 있어 touch 이벤트로 직접 받는다. */
+    var touchSwipe = null;
+    var touchPinch = null;
+    var touchDrag = null;
+    viewport.addEventListener('touchstart', function (event) {
+      if (event.touches.length === 2) {
+        var a = event.touches[0], b = event.touches[1];
+        touchPinch = {
+          distance: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
+          scale: zoom.scale
+        };
+        touchSwipe = null;
+        var img = sheetImg();
+        if (img) { img.style.transition = ''; img.style.transform = ''; }
+      } else if (event.touches.length === 1) {
+        var t = event.touches[0];
+        touchSwipe = { x: t.clientX, y: t.clientY, time: Date.now() };
+        touchDrag = { x: t.clientX, y: t.clientY, zoomX: zoom.x, zoomY: zoom.y };
+        var now = Date.now();
+        if (now - lastTap < 320) {
+          zoom = zoom.scale > 1 ? { scale: 1, x: 0, y: 0 } : { scale: 2.5, x: 0, y: 0 };
+          applyZoom();
+          renderZoomIndicator();
+        }
+        lastTap = now;
+      }
+    }, { passive: true });
+
+    viewport.addEventListener('touchmove', function (event) {
+      event.preventDefault();
+      if (event.touches.length === 2 && touchPinch) {
+        var a = event.touches[0], b = event.touches[1];
+        var distance = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+        zoom.scale = Math.max(1, Math.min(4, touchPinch.scale * distance / touchPinch.distance));
+        if (zoom.scale === 1) { zoom.x = 0; zoom.y = 0; }
+        applyZoom();
+      } else if (event.touches.length === 1 && touchSwipe) {
+        var t = event.touches[0];
+        if (zoom.scale > 1 && touchDrag) {
+          zoom.x = touchDrag.zoomX + t.clientX - touchDrag.x;
+          zoom.y = touchDrag.zoomY + t.clientY - touchDrag.y;
+          applyZoom();
+        } else {
+          var dx = t.clientX - touchSwipe.x;
+          var dy = t.clientY - touchSwipe.y;
+          if (Math.abs(dx) > Math.abs(dy)) {
+            var img = sheetImg();
+            if (img) {
+              var resisted = (dx < 0 && !canNext) || (dx > 0 && !canPrev) ? dx * 0.35 : dx;
+              img.style.transition = 'none';
+              img.style.transform = 'translateX(' + resisted + 'px)';
+            }
+          }
+        }
+      }
+    }, { passive: false });
+
+    function endTouch(event) {
+      if (touchSwipe && zoom.scale === 1 && event.changedTouches.length) {
+        var t = event.changedTouches[0];
+        var dx = t.clientX - touchSwipe.x;
+        var dy = t.clientY - touchSwipe.y;
+        var elapsed = Math.max(1, Date.now() - touchSwipe.time);
+        var velocity = Math.abs(dx) / elapsed;
+        var threshold = Math.min(viewport.clientWidth * 0.25, 110);
+        var direction = dx < 0 ? 1 : -1;
+        var canMove = direction > 0 ? canNext : canPrev;
+        var img = sheetImg();
+        if (canMove && Math.abs(dx) > Math.abs(dy) &&
+            (Math.abs(dx) >= threshold || (Math.abs(dx) >= 40 && velocity >= 0.5))) {
+          if (img) {
+            img.style.transition = 'transform .18s ease-out';
+            img.style.transform = 'translateX(' + (direction > 0 ? -viewport.clientWidth : viewport.clientWidth) + 'px)';
+            setTimeout(function () { onSwipeSong(direction); }, 180);
+          } else {
+            onSwipeSong(direction);
+          }
+        } else if (img) {
+          img.style.transition = 'transform .2s ease-out';
+          img.style.transform = '';
+        }
+      }
+      touchSwipe = null;
+      touchPinch = null;
+      touchDrag = null;
+      renderZoomIndicator();
+    }
+    viewport.addEventListener('touchend', endTouch);
+    viewport.addEventListener('touchcancel', endTouch);
     applyZoom();
   }
 
