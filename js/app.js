@@ -225,7 +225,9 @@
           tab[1] + '</button>';
       }).join('') + '</nav>' +
       (active === 'live'
-        ? (liveRole === 'admin' ? ''
+        ? (liveRole === 'admin'
+          ? '<button class="chip" data-action="emergency">+ 돌발</button>' +
+            '<button class="chip" data-action="lock-admin">Admin 해제</button>'
           : '<button class="chip" data-action="become-admin">Admin</button>')
         : (store.auth.isAdmin() ? ''
           : '<button class="icon-btn" data-action="become-admin-top">관리자</button>')) +
@@ -404,11 +406,7 @@
 
     var overlay = '';
     var liveControls = '';
-    if (options.live && liveRole === 'admin') {
-      liveControls = '<div class="live-admin-row">' +
-        '<button class="chip" data-action="emergency">+ 돌발 악보</button>' +
-        '<button class="chip" data-action="lock-admin">Admin 해제</button></div>';
-    }
+    liveControls = '';
 
     var videos = '';
     if (!options.live && song && song.videos.length) {
