@@ -77,7 +77,48 @@
     if (typeof songIndex === 'number') route.songIndex = songIndex;
     route.pageIndex = 0;
     resetZoom();
+    syncHash();
     render();
+  }
+
+  function projectUrl(projectId, live) {
+    return location.origin + location.pathname + '#/p/' + projectId + (live ? '/live' : '');
+  }
+
+  function syncHash() {
+    var hash = '#/';
+    if (route.projectId && route.name !== 'projects') {
+      hash = '#/p/' + route.projectId + (route.name === 'live' ? '/live' : '');
+    }
+    if (location.hash !== hash) {
+      history.replaceState(null, '', hash);
+    }
+  }
+
+  function applyHash() {
+    var match = location.hash.match(/^#\/p\/([0-9a-fA-F-]{36})(\/live)?/);
+    if (match) {
+      route.projectId = match[1];
+      route.name = match[2] ? 'live' : 'share';
+      route.songIndex = 0;
+      route.pageIndex = 0;
+    } else if (location.hash === '#/' || location.hash === '') {
+      route.name = 'projects';
+    }
+  }
+
+  function copyProjectLink(projectId) {
+    var url = projectUrl(projectId, false);
+    function done() { toast('프로젝트 링크를 복사했어요.'); }
+    if (navigator.share) {
+      navigator.share({ title: '찬양팀 콘티', url: url }).catch(function () {});
+    } else if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(done).catch(function () {
+        window.prompt('링크를 복사하세요', url);
+      });
+    } else {
+      window.prompt('링크를 복사하세요', url);
+    }
   }
 
   /* ---------- Wake Lock ---------- */
@@ -196,7 +237,7 @@
       return '<header class="topbar"><div class="toprow">' +
         '<div class="brand">찬양팀 콘티</div>' +
         (store.auth.isAdmin() ? '' : '<button class="icon-btn" data-action="become-admin-top">관리자</button>') +
-        '<button class="icon-btn" data-action="leave" title="입장 해제">입장 해제</button></div></header>';
+        '</div></header>';
     }
     var label = formatDateLabel(project);
     var tabs = [['share', '콘티'], ['live', '라이브']];
@@ -317,6 +358,7 @@
         '<div class="project-main"><span class="project-date">' + esc(label.date) + '</span>' +
         (label.name ? '<span class="project-name">-' + esc(label.name) + '</span>' : '') +
         '<div class="project-meta">' + project.songs.length + '곡</div></div>' +
+        '<button class="btn secondary small edit-mini" data-copy-link="' + project.id + '">링크</button>' +
         (store.auth.isAdmin()
           ? '<button class="btn secondary small edit-mini" data-edit-project="' + project.id + '">수정</button>'
           : '') + '</div>';
@@ -331,11 +373,17 @@
     app.querySelectorAll('[data-open-project]').forEach(function (item) {
       function open() { go('share', item.dataset.openProject, 0); }
       item.addEventListener('click', function (event) {
-        if (event.target.closest('[data-edit-project]')) return;
+        if (event.target.closest('[data-edit-project]') ||
+            event.target.closest('[data-copy-link]')) return;
         open();
       });
       item.addEventListener('keydown', function (event) {
         if (event.key === 'Enter') open();
+      });
+    });
+    app.querySelectorAll('[data-copy-link]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        copyProjectLink(button.dataset.copyLink);
       });
     });
     app.querySelectorAll('[data-edit-project]').forEach(function (button) {
@@ -966,9 +1014,23 @@
 
   /* ---------- 렌더/시작 ---------- */
 
+  var autoEntering = false;
   function render() {
     data = store.load();
-    if (!store.auth.isEntered()) { renderGate(); return; }
+    if (!store.auth.isEntered()) {
+      if (!autoEntering) {
+        autoEntering = true;
+        Promise.resolve(store.auth.checkTeamCode('0000')).then(function () {
+          autoEntering = false;
+          render();
+        }).catch(function () {
+          autoEntering = false;
+          renderGate();
+        });
+      }
+      app.innerHTML = '<main class="gate"><p class="muted">입장 중…</p></main>';
+      return;
+    }
     if (route.name === 'share') renderShare();
     else if (route.name === 'edit') renderEdit();
     else if (route.name === 'live') renderLive();
@@ -996,5 +1058,10 @@
     }
   });
 
+  applyHash();
+  window.addEventListener('hashchange', function () {
+    applyHash();
+    render();
+  });
   render();
 })();
