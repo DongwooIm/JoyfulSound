@@ -190,3 +190,10 @@ label.field { display: grid; gap: 6px; font-weight: 800; font-size: 14px; }
 .sheet-nav.prev { left: 4px; }
 .sheet-nav.next { right: 4px; }
 .sheet-nav:disabled { opacity: .25; }
+
+.live-title-block { line-height: 1.15; min-width: 0; flex: 1; }
+.live-project-name { font-size: 10px; color: #94a3b8; font-weight: 600; white-space: nowrap; }
+.live-song-line { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; overflow: hidden; }
+.live-song-title { font-size: 17px; font-weight: 900; letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis; }
+.live-admin-row { display: flex; justify-content: flex-end; gap: 6px; padding: 2px 10px 6px; flex: none; }
+.chip { white-space: nowrap; }

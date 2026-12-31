@@ -190,7 +190,7 @@
 
   /* ---------- 상단 바 ---------- */
 
-  function topbar(active) {
+  function topbar(active, liveSong) {
     var project = currentProject();
     if (active === 'projects' || !project) {
       return '<header class="topbar"><div class="toprow">' +
@@ -201,16 +201,33 @@
     var label = formatDateLabel(project);
     var tabs = [['share', '콘티'], ['live', '라이브']];
     if (store.auth.isAdmin()) tabs.push(['edit', '편집']);
+    var titleHtml;
+    if (active === 'live' && liveSong) {
+      var ls = liveSong.song;
+      titleHtml = '<div class="live-title-block">' +
+        '<div class="live-project-name">' + esc(label.date) +
+          (label.name ? ' ' + esc(label.name) : '') + '</div>' +
+        '<div class="live-song-line"><span class="live-song-title">' +
+          (ls ? (liveSong.index + 1) + '. ' + esc(ls.title || '돌발 악보') : '곡 없음') + '</span>' +
+          (ls && ls.bpm ? '<span class="song-bpm">BPM ' + esc(ls.bpm) + '</span>' : '') +
+          (ls && ls.key ? '<span class="song-meta">Key ' + esc(ls.key) + '</span>' : '') +
+        '</div></div>';
+    } else {
+      titleHtml = '<div class="project-title">' + esc(label.date) +
+        (label.name ? '-' + esc(label.name) : '') + '</div>';
+    }
     return '<header class="topbar"><div class="toprow">' +
       '<button class="icon-btn back-btn" data-action="tab" data-tab="projects" aria-label="프로젝트 목록으로">‹</button>' +
-      '<div class="project-title">' + esc(label.date) +
-        (label.name ? '-' + esc(label.name) : '') + '</div>' +
+      titleHtml +
       '<nav class="tabs">' + tabs.map(function (tab) {
         return '<button class="tab' + (active === tab[0] ? ' active' : '') +
           (tab[0] === 'live' ? ' live-tab' : '') + '" data-action="tab" data-tab="' + tab[0] + '">' +
           tab[1] + '</button>';
       }).join('') + '</nav>' +
-      (store.auth.isAdmin() ? '' : '<button class="icon-btn" data-action="become-admin-top">관리자</button>') +
+      (store.auth.isAdmin() ? ''
+        : active === 'live'
+          ? '<button class="chip" data-action="become-admin">Admin</button>'
+          : '<button class="icon-btn" data-action="become-admin-top">관리자</button>') +
       '</div></header>';
   }
 
@@ -386,11 +403,10 @@
 
     var overlay = '';
     var liveControls = '';
-    if (options.live) {
-      liveControls = '<div class="spacer"></div>' + (liveRole === 'admin'
-        ? '<button class="chip" data-action="emergency">+ 돌발 악보</button>' +
-          '<button class="chip" data-action="lock-admin">Admin 해제</button>'
-        : '<button class="chip" data-action="become-admin">Admin</button>');
+    if (options.live && liveRole === 'admin') {
+      liveControls = '<div class="live-admin-row">' +
+        '<button class="chip" data-action="emergency">+ 돌발 악보</button>' +
+        '<button class="chip" data-action="lock-admin">Admin 해제</button></div>';
     }
 
     var videos = '';
@@ -400,230 +416,13 @@
       }).join('') + '</div>';
     }
 
-    return '<div class="song-head">' +
-      (options.live ? '' : '') +
-      '<span class="song-title">' + (song ? (songIndex + 1) + '. ' : '') +
-      esc(song ? (song.title || '돌발 악보') : '곡 없음') + '</span>' +
-      '<span class="song-bpm">' + (song && song.bpm ? 'BPM ' + esc(song.bpm) : '') + '</span>' +
-      '<span class="song-meta">' + (song && song.key ? 'Key ' + esc(song.key) : '') + '</span>' +
-      liveControls + '</div>' +
-      (store.isOffline() ? '<div class="offline-banner">연결 끊김 · 마지막 악보 표시 중</div>' : '') +
-      '<div class="sheet-wrap">' + overlay +
-      '<div class="sheet-viewport" id="sheet-viewport">' + sheet +
-      (zoom.scale > 1 ? '<span class="zoom-indicator">' + zoom.scale.toFixed(1) + '×</span>' : '') +
-      (pageCount > 1
-        ? '<div class="page-controls"><button data-action="page-prev" aria-label="이전 페이지">‹</button>' +
-          '<span class="small">' + (pageIndex + 1) + ' / ' + pageCount + '</span>' +
-          '<button data-action="page-next" aria-label="다음 페이지">›</button></div>'
-        : '') +
-      '</div>' +
-      '<button class="sheet-nav prev" data-action="song-prev" aria-label="이전 곡"' + (songIndex <= 0 ? ' disabled' : '') + '>&lsaquo;</button>' +
-      '<button class="sheet-nav next" data-action="song-next" aria-label="다음 곡"' + (songIndex >= project.songs.length - 1 ? ' disabled' : '') + '>&rsaquo;</button>' +
-      '</div>' +
-      '<section class="song-info">' +
-      (song && song.form ? '<div class="form">' + esc(song.form) + '</div>' : '') +
-      (song && song.notes ? '<div class="notes">' + esc(song.notes) + '</div>' : '') +
-      videos + '</section>' +
-      (options.live && liveRole === 'member' && livePersonalIndex !== null
-        ? '<div style="padding:8px 16px"><button class="btn secondary" data-action="return-live" style="width:100%">현재 곡으로 돌아가기</button></div>'
-        : '') +
-      (store.auth.isAdmin() ? '' : '<button class="icon-btn" data-action="become-admin-top">관리자</button>') +
-      '</div></header>';
-  }
-
-  function bindTopbar() {
-    app.querySelectorAll('[data-action="tab"]').forEach(function (button) {
-      button.addEventListener('click', function () {
-        var tab = button.dataset.tab;
-        if (tab === 'projects') { go('projects'); return; }
-        var project = currentProject();
-        if (!project) { toast('먼저 프로젝트를 만들어주세요.'); return; }
-        if (tab === 'edit') {
-          askAdminPin(function () { go('edit', project.id); });
-          return;
-        }
-        if (tab === 'live') {
-          liveRole = store.auth.isAdmin() ? liveRole : 'member';
-          livePersonalIndex = null;
-          go('live', project.id, clampSongIndex(project, data.live.songIndex || 0));
-          return;
-        }
-        go('share', project.id, clampSongIndex(project, route.songIndex));
-      });
-    });
-    var becomeAdmin = app.querySelector('[data-action="become-admin-top"]');
-    if (becomeAdmin) becomeAdmin.addEventListener('click', function () {
-      askAdminPin(function () { render(); });
-    });
-    var leave = app.querySelector('[data-action="leave"]');
-    if (leave) leave.addEventListener('click', function () {
-      store.auth.leave();
-      liveRole = 'member';
-      route = { name: 'projects', projectId: null, songIndex: 0, pageIndex: 0 };
-      render();
-    });
-  }
-
-  /* ---------- 입장 화면 ---------- */
-
-  function renderGate() {
-    releaseWakeLock();
-    app.innerHTML =
-      '<main class="gate"><section class="gate-card card">' +
-      '<h1>찬양팀 콘티</h1>' +
-      '<p class="muted">팀 코드를 입력하면 입장해요.<br>한 번 입력하면 이 기기가 기억합니다.</p>' +
-      '<input id="team-code" class="code-input" type="password" inputmode="numeric" autocomplete="off" placeholder="팀 코드">' +
-      '<div class="error" id="gate-error"></div>' +
-      '<button class="btn" id="gate-enter" style="width:100%">입장</button>' +
-      (store.isRemote ? '' : '<p class="muted small">프로토타입용 샘플 코드: 1234</p>') +
-      '</section></main>';
-    var input = document.getElementById('team-code');
-    input.focus();
-    function submit() {
-      var button = document.getElementById('gate-enter');
-      button.disabled = true;
-      button.textContent = '확인 중…';
-      Promise.resolve(store.auth.checkTeamCode(input.value)).then(function (ok) {
-        if (ok) {
-          render();
-        } else {
-          button.disabled = false;
-          button.textContent = '입장';
-          document.getElementById('gate-error').textContent = '팀 코드가 맞지 않아요.';
-          input.select();
-        }
-      }).catch(function (err) {
-        button.disabled = false;
-        button.textContent = '입장';
-        document.getElementById('gate-error').textContent =
-          (err && err.message) || '팀 코드를 확인하지 못했어요.';
-        input.select();
-      });
-    }
-    document.getElementById('gate-enter').addEventListener('click', submit);
-    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') submit(); });
-  }
-
-  /* ---------- 프로젝트 리스트 ---------- */
-
-  function renderProjects() {
-    releaseWakeLock();
-    var items = sortedProjects().map(function (project) {
-      var label = formatDateLabel(project);
-      return '<div class="project-item card" role="button" tabindex="0" data-open-project="' + project.id + '">' +
-        '<div class="project-main"><span class="project-date">' + esc(label.date) + '</span>' +
-        (label.name ? '<span class="project-name">-' + esc(label.name) + '</span>' : '') +
-        '<div class="project-meta">' + project.songs.length + '곡</div></div>' +
-        (store.auth.isAdmin()
-          ? '<button class="btn secondary small edit-mini" data-edit-project="' + project.id + '">수정</button>'
-          : '') + '</div>';
-    }).join('');
-
-    app.innerHTML = topbar('projects') +
-      '<main class="page"><div class="list-head"><h1>예배 프로젝트</h1><div class="spacer"></div>' +
-      (store.auth.isAdmin() ? '<button class="btn" id="new-project">+ 새 프로젝트</button>' : '') + '</div>' +
-      '<div class="project-list">' + (items || '<p class="muted">아직 프로젝트가 없어요.</p>') + '</div></main>';
-    bindTopbar();
-
-    app.querySelectorAll('[data-open-project]').forEach(function (item) {
-      function open() { go('share', item.dataset.openProject, 0); }
-      item.addEventListener('click', function (event) {
-        if (event.target.closest('[data-edit-project]')) return;
-        open();
-      });
-      item.addEventListener('keydown', function (event) {
-        if (event.key === 'Enter') open();
-      });
-    });
-    app.querySelectorAll('[data-edit-project]').forEach(function (button) {
-      button.addEventListener('click', function () {
-        askAdminPin(function () { openProjectForm(projectById(button.dataset.editProject)); });
-      });
-    });
-    var newProject = document.getElementById('new-project');
-    if (newProject) newProject.addEventListener('click', function () {
-      askAdminPin(function () { openProjectForm(null); });
-    });
-  }
-
-  function openProjectForm(project) {
-    var today = new Date();
-    var iso = today.getFullYear() + '-' +
-      String(today.getMonth() + 1).padStart(2, '0') + '-' +
-      String(today.getDate()).padStart(2, '0');
-    openModal(
-      '<h2>' + (project ? '프로젝트 수정' : '새 프로젝트') + '</h2>' +
-      '<div class="editor-grid">' +
-      '<label class="field">예배 날짜<input id="project-date" type="date" value="' +
-        esc(project ? project.date : iso) + '"></label>' +
-      '<label class="field">예배 이름<input id="project-title" type="text" placeholder="예: 2부, 송구영신" value="' +
-        esc(project ? project.title : '') + '"></label></div>' +
-      '<div class="actions">' +
-      (project ? '<button class="btn danger" data-delete>삭제</button><div class="spacer"></div>' : '') +
-      '<button class="btn secondary" data-cancel>취소</button>' +
-      '<button class="btn" data-save>저장</button></div>'
-    );
-    modalRoot.querySelector('[data-cancel]').addEventListener('click', closeModal);
-    modalRoot.querySelector('[data-save]').addEventListener('click', function () {
-      var date = document.getElementById('project-date').value;
-      var title = document.getElementById('project-title').value.trim();
-      if (!date) { toast('날짜를 선택해주세요.'); return; }
-      if (project) {
-        project.date = date;
-        project.title = title;
-      } else {
-        data.projects.push({ id: store.uid(), date: date, title: title, songs: [] });
-      }
-      persist();
-      closeModal();
-      render();
-    });
-    var deleteButton = modalRoot.querySelector('[data-delete]');
-    if (deleteButton) deleteButton.addEventListener('click', function () {
-      askConfirm('이 프로젝트와 곡을 모두 삭제할까요?', function () {
-        data.projects = data.projects.filter(function (p) { return p.id !== project.id; });
-        persist();
-        if (store.deleteProject) store.deleteProject(project.id);
-        go('projects');
-      });
-    });
-  }
-
-  /* ---------- 악보 뷰 (공유/실황 공통) ---------- */
-
-  function sheetViewHtml(project, songIndex, options) {
-    var song = project.songs[songIndex];
-    var pageCount = song ? song.pages.length : 0;
-    var pageIndex = Math.max(0, Math.min(route.pageIndex, Math.max(0, pageCount - 1)));
-    route.pageIndex = pageIndex;
-
-    var sheet = song && pageCount
-      ? '<img class="sheet-img" id="sheet-img" alt="' + esc(song.title || '악보') + '" src="' + song.pages[pageIndex] + '">'
-      : '<div class="sheet-empty">악보가 아직 없어요.<br>편집 페이지에서 악보 이미지를 올려주세요.</div>';
-
-    var overlay = '';
-    var liveControls = '';
-    if (options.live) {
-      liveControls = '<div class="spacer"></div>' + (liveRole === 'admin'
-        ? '<button class="chip" data-action="emergency">+ 돌발 악보</button>' +
-          '<button class="chip" data-action="lock-admin">Admin 해제</button>'
-        : '<button class="chip" data-action="become-admin">Admin</button>');
-    }
-
-    var videos = '';
-    if (!options.live && song && song.videos.length) {
-      videos = '<div class="video-links">' + song.videos.map(function (url, i) {
-        return '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">참조영상 ' + (i + 1) + '</a>';
-      }).join('') + '</div>';
-    }
-
-    return '<div class="song-head">' +
-      (options.live ? '' : '') +
-      '<span class="song-title">' + (song ? (songIndex + 1) + '. ' : '') +
-      esc(song ? (song.title || '돌발 악보') : '곡 없음') + '</span>' +
-      '<span class="song-bpm">' + (song && song.bpm ? 'BPM ' + esc(song.bpm) : '') + '</span>' +
-      '<span class="song-meta">' + (song && song.key ? 'Key ' + esc(song.key) : '') + '</span>' +
-      liveControls + '</div>' +
+    return (options.live ? liveControls
+      : '<div class="song-head">' +
+        '<span class="song-title">' + (song ? (songIndex + 1) + '. ' : '') +
+        esc(song ? (song.title || '돌발 악보') : '곡 없음') + '</span>' +
+        '<span class="song-bpm">' + (song && song.bpm ? 'BPM ' + esc(song.bpm) : '') + '</span>' +
+        '<span class="song-meta">' + (song && song.key ? 'Key ' + esc(song.key) : '') + '</span>' +
+        '</div>') +
       (store.isOffline() ? '<div class="offline-banner">연결 끊김 · 마지막 악보 표시 중</div>' : '') +
       '<div class="sheet-wrap">' + overlay +
       '<div class="sheet-viewport" id="sheet-viewport">' + sheet +
@@ -916,7 +715,8 @@
       ? clampSongIndex(project, livePersonalIndex) : liveIndex;
     route.songIndex = shownIndex;
 
-    app.innerHTML = topbar('live') + '<main class="live-mode">' +
+    app.innerHTML = topbar('live', { index: shownIndex, song: project.songs[shownIndex] }) +
+      '<main class="live-mode">' +
       sheetViewHtml(project, shownIndex, { live: true }) + '</main>';
     bindTopbar();
     bindSheetView(project, shownIndex, {
