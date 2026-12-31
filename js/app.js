@@ -224,10 +224,11 @@
           (tab[0] === 'live' ? ' live-tab' : '') + '" data-action="tab" data-tab="' + tab[0] + '">' +
           tab[1] + '</button>';
       }).join('') + '</nav>' +
-      (store.auth.isAdmin() ? ''
-        : active === 'live'
-          ? '<button class="chip" data-action="become-admin">Admin</button>'
-          : '<button class="icon-btn" data-action="become-admin-top">관리자</button>') +
+      (active === 'live'
+        ? (liveRole === 'admin' ? ''
+          : '<button class="chip" data-action="become-admin">Admin</button>')
+        : (store.auth.isAdmin() ? ''
+          : '<button class="icon-btn" data-action="become-admin-top">관리자</button>')) +
       '</div></header>';
   }
 
