@@ -440,6 +440,72 @@
     });
   }
 
+  /* ---------- 악보 다운로드 / 미리 받아두기 ---------- */
+
+  // 프로젝트를 열면 그 프로젝트의 악보를 전부 미리 받아 서비스 워커
+  // 캐시에 넣어둔다. 네트워크가 끊겨도 곡을 넘기며 볼 수 있다.
+  var prefetchedSignature = '';
+  function prefetchProjectSheets(project) {
+    if (!project || !navigator.onLine) return;
+    var urls = [];
+    project.songs.forEach(function (song) {
+      (song.pages || []).forEach(function (url) {
+        if (typeof url === 'string' && url.indexOf('http') === 0) urls.push(url);
+      });
+    });
+    var signature = project.id + ':' + urls.map(function (u) {
+      return u.split('?')[0];
+    }).join('|');
+    if (!urls.length || signature === prefetchedSignature) return;
+    prefetchedSignature = signature;
+    // 한 장씩 순서대로 받아 현재 곡 표시를 방해하지 않는다.
+    urls.reduce(function (chain, url) {
+      return chain.then(function () {
+        return fetch(url, { mode: 'no-cors' }).catch(function () {});
+      });
+    }, Promise.resolve());
+  }
+
+  function downloadSheet(song, pageIndex) {
+    var url = song && song.pages && song.pages[pageIndex];
+    if (!url) return;
+    var title = (song.title || '돌발 악보').replace(/[\\/:*?"<>|]/g, '').trim() || '악보';
+    var pageLabel = song.pages.length > 1 ? '-' + (pageIndex + 1) : '';
+    function saveBlob(blob) {
+      var ext = blob.type === 'image/png' ? 'png' : 'jpg';
+      var name = title + pageLabel + '.' + ext;
+      var file = null;
+      try { file = new File([blob], name, { type: blob.type }); } catch (e) { /* 구형 브라우저 */ }
+      // 폰·태블릿에서는 공유 시트로 '이미지 저장'을 고를 수 있게 한다.
+      if (file && navigator.canShare && navigator.canShare({ files: [file] }) &&
+          window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
+        navigator.share({ files: [file], title: name }).catch(function () {});
+        return;
+      }
+      var objectUrl = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = objectUrl;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { URL.revokeObjectURL(objectUrl); }, 4000);
+      toast('악보를 다운로드했어요.');
+    }
+    if (url.indexOf('data:') === 0) {
+      fetch(url).then(function (r) { return r.blob(); }).then(saveBlob)
+        .catch(function () { toast('다운로드하지 못했어요.'); });
+      return;
+    }
+    fetch(url).then(function (r) {
+      if (!r.ok) throw new Error('download failed');
+      return r.blob();
+    }).then(saveBlob).catch(function () {
+      // CORS 등으로 막히면 새 탭으로 열어 길게 눌러 저장할 수 있게 한다.
+      window.open(url, '_blank', 'noopener');
+    });
+  }
+
   /* ---------- 악보 뷰 (공유/실황 공통) ---------- */
 
   function sheetViewHtml(project, songIndex, options) {
@@ -500,7 +566,7 @@
     }
   }
 
-  function bindSheetGestures(onSwipeSong, canPrev, canNext) {
+  function bindSheetGestures(onSwipeSong, canPrev, canNext, onLongPress) {
     var viewport = document.getElementById('sheet-viewport');
     if (!viewport) return;
     var pointers = new Map();
@@ -512,6 +578,33 @@
 
     function sheetImg() { return document.getElementById('sheet-img'); }
 
+    // 길게 누르면(600ms, 거의 안 움직인 채) 악보 다운로드.
+    var longPressTimer = null;
+    var longPressFired = false;
+    function armLongPress(x, y) {
+      cancelLongPress();
+      longPressFired = false;
+      if (!onLongPress) return;
+      longPressTimer = setTimeout(function () {
+        longPressTimer = null;
+        longPressFired = true;
+        if (navigator.vibrate) navigator.vibrate(30);
+        onLongPress();
+      }, 600);
+      longPressTimer._x = x;
+      longPressTimer._y = y;
+    }
+    function moveLongPress(x, y) {
+      if (!longPressTimer) return;
+      if (Math.hypot(x - longPressTimer._x, y - longPressTimer._y) > 12) cancelLongPress();
+    }
+    function cancelLongPress() {
+      if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
+    }
+    viewport.addEventListener('contextmenu', function (event) {
+      if (onLongPress) event.preventDefault();
+    });
+
     viewport.addEventListener('pointerdown', function (event) {
       if (event.pointerType === 'touch') return;
       viewport.setPointerCapture(event.pointerId);
@@ -521,11 +614,13 @@
         startDistance = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
         startScale = zoom.scale;
         swipeStart = null;
+        cancelLongPress();
         var img = sheetImg();
         if (img) { img.style.transition = ''; img.style.transform = ''; }
       } else if (pointers.size === 1) {
         dragStart = { x: event.clientX, y: event.clientY, zoomX: zoom.x, zoomY: zoom.y };
         swipeStart = { x: event.clientX, y: event.clientY, time: Date.now() };
+        armLongPress(event.clientX, event.clientY);
         var now = Date.now();
         if (now - lastTap < 320) {
           zoom = zoom.scale > 1 ? { scale: 1, x: 0, y: 0 } : { scale: 2.5, x: 0, y: 0 };
@@ -539,6 +634,7 @@
     viewport.addEventListener('pointermove', function (event) {
       if (event.pointerType === 'touch') return;
       if (!pointers.has(event.pointerId)) return;
+      moveLongPress(event.clientX, event.clientY);
       pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
       if (pointers.size === 2 && startDistance > 0) {
         var pts = Array.from(pointers.values());
@@ -566,6 +662,12 @@
 
     function endPointer(event) {
       if (event.pointerType === 'touch') return;
+      cancelLongPress();
+      if (longPressFired) {
+        pointers.delete(event.pointerId);
+        dragStart = null; swipeStart = null;
+        return;
+      }
       var wasSingle = pointers.size === 1;
       pointers.delete(event.pointerId);
       if (wasSingle && zoom.scale === 1 && swipeStart) {
@@ -609,12 +711,14 @@
           scale: zoom.scale
         };
         touchSwipe = null;
+        cancelLongPress();
         var img = sheetImg();
         if (img) { img.style.transition = ''; img.style.transform = ''; }
       } else if (event.touches.length === 1) {
         var t = event.touches[0];
         touchSwipe = { x: t.clientX, y: t.clientY, time: Date.now() };
         touchDrag = { x: t.clientX, y: t.clientY, zoomX: zoom.x, zoomY: zoom.y };
+        armLongPress(t.clientX, t.clientY);
         var now = Date.now();
         if (now - lastTap < 320) {
           zoom = zoom.scale > 1 ? { scale: 1, x: 0, y: 0 } : { scale: 2.5, x: 0, y: 0 };
@@ -635,6 +739,7 @@
         applyZoom();
       } else if (event.touches.length === 1 && touchSwipe) {
         var t = event.touches[0];
+        moveLongPress(t.clientX, t.clientY);
         if (zoom.scale > 1 && touchDrag) {
           zoom.x = touchDrag.zoomX + t.clientX - touchDrag.x;
           zoom.y = touchDrag.zoomY + t.clientY - touchDrag.y;
@@ -655,6 +760,11 @@
     }, { passive: false });
 
     function endTouch(event) {
+      cancelLongPress();
+      if (longPressFired) {
+        touchSwipe = null; touchPinch = null; touchDrag = null;
+        return;
+      }
       if (touchSwipe && zoom.scale === 1 && event.changedTouches.length) {
         var t = event.changedTouches[0];
         var dx = t.clientX - touchSwipe.x;
@@ -724,7 +834,9 @@
     var pageNext = app.querySelector('[data-action="page-next"]');
     if (pagePrev) pagePrev.addEventListener('click', function () { movePage(-1); });
     if (pageNext) pageNext.addEventListener('click', function () { movePage(1); });
-    bindSheetGestures(moveSong, songIndex > 0, songIndex < project.songs.length - 1);
+    bindSheetGestures(moveSong, songIndex > 0, songIndex < project.songs.length - 1, function () {
+      downloadSheet(project.songs[songIndex], route.pageIndex);
+    });
   }
 
   /* ---------- 콘티 공유 뷰 ---------- */
@@ -735,6 +847,7 @@
     route.projectId = project.id;
     route.songIndex = clampSongIndex(project, route.songIndex);
     requestWakeLock();
+    prefetchProjectSheets(project);
     app.innerHTML = topbar('share') + '<main>' +
       sheetViewHtml(project, route.songIndex, { live: false }) + '</main>';
     bindTopbar();
@@ -755,6 +868,7 @@
     if (!project) { go('projects'); return; }
     route.projectId = project.id;
     requestWakeLock();
+    prefetchProjectSheets(project);
 
     var liveIndex = data.live.projectId === project.id
       ? clampSongIndex(project, data.live.songIndex || 0) : 0;
