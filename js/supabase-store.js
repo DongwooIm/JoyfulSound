@@ -495,6 +495,33 @@
       },
       lockAdmin: function () { sessionStorage.setItem(ADMIN_LOCK_KEY, '1'); }
     },
+    annotation: {
+      login: function (name, pin) {
+        return ensureSession().then(function () {
+          return client.rpc('annotation_login', { p_name: name, p_pin: pin });
+        }).then(function (result) {
+          if (result.error) throw new Error(result.error.message || '필기 로그인에 실패했어요.');
+          return result.data;
+        });
+      },
+      get: function (token, sheetKey) {
+        return ensureSession().then(function () {
+          return client.rpc('annotation_get', { p_token: token, p_sheet_key: sheetKey });
+        }).then(function (result) {
+          if (result.error) throw new Error(result.error.message || '필기를 불러오지 못했어요.');
+          return result.data || [];
+        });
+      },
+      save: function (token, sheetKey, strokes) {
+        return ensureSession().then(function () {
+          return client.rpc('annotation_save', {
+            p_token: token, p_sheet_key: sheetKey, p_strokes: strokes
+          });
+        }).then(function (result) {
+          if (result.error) throw new Error(result.error.message || '필기를 저장하지 못했어요.');
+        });
+      }
+    },
     live: {
       get: function () { return cache.live; },
       set: function (projectId, songIndex) {

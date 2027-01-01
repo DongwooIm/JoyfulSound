@@ -13,6 +13,16 @@
   var editingSongId = null;
   var wakeLock = null;
   var zoom = { scale: 1, x: 0, y: 0 };
+  var annotationProfile = null;
+  try {
+    annotationProfile = JSON.parse(localStorage.getItem('praise-annotation-profile-v1') || 'null');
+  } catch (e) { annotationProfile = null; }
+  var annotationMode = false;
+  var annotationTool = 'pen'; // 'pen' | 'eraser'
+  var annotationColor = '#d92d20';
+  var annotationStrokes = [];
+  var annotationKey = '';
+  var annotationSaveTimer = null;
 
   /* ---------- 공통 ---------- */
 
@@ -506,6 +516,226 @@
     });
   }
 
+  /* ---------- 개인 필기 (이름+PIN) ---------- */
+
+  function sheetKeyFor(song, pageIndex) {
+    if (!song || !song.pages || !song.pages[pageIndex]) return '';
+    var url = song.pages[pageIndex];
+    var match = String(url).match(/\/storage\/v1\/object\/(?:sign|public)\/sheets\/([^?]+)/);
+    if (match) return decodeURIComponent(match[1]);
+    return song.id + '/' + pageIndex;
+  }
+
+  function ensureAnnotationStrokes(song, pageIndex) {
+    var key = sheetKeyFor(song, pageIndex);
+    if (key === annotationKey) return;
+    annotationKey = key;
+    annotationStrokes = [];
+    if (!key || !annotationProfile) return;
+    store.annotation.get(annotationProfile.token, key).then(function (strokes) {
+      if (annotationKey !== key) return;
+      annotationStrokes = Array.isArray(strokes) ? strokes : [];
+      drawAnnotations();
+    }).catch(function (err) {
+      toast((err && err.message) || '필기를 불러오지 못했어요.');
+    });
+  }
+
+  function saveAnnotationStrokes() {
+    if (!annotationProfile || !annotationKey) return;
+    var key = annotationKey;
+    var strokes = annotationStrokes;
+    clearTimeout(annotationSaveTimer);
+    annotationSaveTimer = setTimeout(function () {
+      store.annotation.save(annotationProfile.token, key, strokes).catch(function (err) {
+        toast((err && err.message) || '필기를 저장하지 못했어요.');
+      });
+    }, 700);
+  }
+
+  function sheetImageRect(viewport, img) {
+    var vw = viewport.clientWidth, vh = viewport.clientHeight;
+    if (!img || !img.naturalWidth || !img.naturalHeight) {
+      return { x: 0, y: 0, width: vw, height: vh };
+    }
+    var scale = Math.min(vw / img.naturalWidth, vh / img.naturalHeight);
+    var width = img.naturalWidth * scale;
+    var height = img.naturalHeight * scale;
+    return { x: (vw - width) / 2, y: (vh - height) / 2, width: width, height: height };
+  }
+
+  function drawAnnotations() {
+    var canvas = document.getElementById('annotation-canvas');
+    var viewport = document.getElementById('sheet-viewport');
+    if (!canvas || !viewport) return;
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    var vw = viewport.clientWidth, vh = viewport.clientHeight;
+    if (canvas.width !== Math.round(vw * dpr) || canvas.height !== Math.round(vh * dpr)) {
+      canvas.width = Math.round(vw * dpr);
+      canvas.height = Math.round(vh * dpr);
+    }
+    var ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, vw, vh);
+    var rect = sheetImageRect(viewport, document.getElementById('sheet-img'));
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    annotationStrokes.forEach(function (stroke) {
+      if (!stroke.points || !stroke.points.length) return;
+      ctx.strokeStyle = stroke.color || '#d92d20';
+      ctx.fillStyle = stroke.color || '#d92d20';
+      ctx.lineWidth = Math.max(1.5, (stroke.width || 0.004) * rect.width);
+      if (stroke.points.length === 1) {
+        ctx.beginPath();
+        ctx.arc(rect.x + stroke.points[0][0] * rect.width,
+          rect.y + stroke.points[0][1] * rect.height, ctx.lineWidth / 2, 0, Math.PI * 2);
+        ctx.fill();
+        return;
+      }
+      ctx.beginPath();
+      stroke.points.forEach(function (point, i) {
+        var x = rect.x + point[0] * rect.width;
+        var y = rect.y + point[1] * rect.height;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    });
+  }
+
+  function askAnnotationLogin(onSuccess) {
+    openModal(
+      '<h2>개인 필기</h2>' +
+      '<p class="muted small">이름이 아이디예요. 처음이면 이름+PIN으로 새로 만들어지고, ' +
+      '이미 있는 이름이면 PIN이 맞아야 본인 필기가 보여요. 이 기기는 기억합니다.</p>' +
+      '<label class="field">이름<input id="annotation-name" type="text" autocomplete="off" placeholder="예: 임동우"></label>' +
+      '<label class="field" style="margin-top:10px">PIN (숫자 4~8자리)' +
+      '<input id="annotation-pin" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN"></label>' +
+      '<div class="error" id="annotation-error"></div>' +
+      '<div class="actions"><button class="btn secondary" data-cancel>취소</button>' +
+      '<button class="btn" data-confirm>시작</button></div>'
+    );
+    modalRoot.querySelector('[data-cancel]').addEventListener('click', closeModal);
+    function submit() {
+      var name = document.getElementById('annotation-name').value.trim();
+      var pin = document.getElementById('annotation-pin').value.trim();
+      var errorEl = document.getElementById('annotation-error');
+      if (!name) { errorEl.textContent = '이름을 입력해주세요.'; return; }
+      if (!/^[0-9]{4,8}$/.test(pin)) { errorEl.textContent = 'PIN은 숫자 4~8자리예요.'; return; }
+      store.annotation.login(name, pin).then(function (profile) {
+        annotationProfile = profile;
+        try {
+          localStorage.setItem('praise-annotation-profile-v1', JSON.stringify(profile));
+        } catch (e) { /* 무시 */ }
+        annotationKey = '';
+        closeModal();
+        onSuccess();
+      }).catch(function (err) {
+        errorEl.textContent = (err && err.message) || '로그인하지 못했어요.';
+      });
+    }
+    modalRoot.querySelector('[data-confirm]').addEventListener('click', submit);
+    document.getElementById('annotation-pin').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') submit();
+    });
+  }
+
+  function bindAnnotation(project, songIndex) {
+    var song = project.songs[songIndex];
+    ensureAnnotationStrokes(song, route.pageIndex);
+    drawAnnotations();
+    var img = document.getElementById('sheet-img');
+    if (img && !img.complete) img.addEventListener('load', drawAnnotations);
+
+    var toggle = app.querySelector('[data-action="annotation-toggle"]');
+    if (toggle) toggle.addEventListener('click', function () {
+      if (!annotationProfile) {
+        askAnnotationLogin(function () {
+          annotationMode = true;
+          render();
+        });
+        return;
+      }
+      annotationMode = !annotationMode;
+      render();
+    });
+    app.querySelectorAll('[data-annotation-color]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        annotationColor = button.dataset.annotationColor;
+        annotationTool = 'pen';
+        render();
+      });
+    });
+    var eraser = app.querySelector('[data-action="annotation-eraser"]');
+    if (eraser) eraser.addEventListener('click', function () {
+      annotationTool = annotationTool === 'eraser' ? 'pen' : 'eraser';
+      render();
+    });
+    var undo = app.querySelector('[data-action="annotation-undo"]');
+    if (undo) undo.addEventListener('click', function () {
+      annotationStrokes.pop();
+      drawAnnotations();
+      saveAnnotationStrokes();
+    });
+    var done = app.querySelector('[data-action="annotation-done"]');
+    if (done) done.addEventListener('click', function () {
+      annotationMode = false;
+      render();
+    });
+
+    var canvas = document.getElementById('annotation-canvas');
+    var viewport = document.getElementById('sheet-viewport');
+    if (!canvas || !viewport || !annotationMode) return;
+    var drawing = null;
+    function toPoint(event) {
+      var bounds = viewport.getBoundingClientRect();
+      var rect = sheetImageRect(viewport, document.getElementById('sheet-img'));
+      var x = (event.clientX - bounds.left - rect.x) / rect.width;
+      var y = (event.clientY - bounds.top - rect.y) / rect.height;
+      return [Math.max(0, Math.min(1, x)), Math.max(0, Math.min(1, y))];
+    }
+    function eraseAt(point) {
+      var before = annotationStrokes.length;
+      annotationStrokes = annotationStrokes.filter(function (stroke) {
+        return !(stroke.points || []).some(function (p) {
+          return Math.hypot(p[0] - point[0], p[1] - point[1]) < 0.025;
+        });
+      });
+      if (annotationStrokes.length !== before) {
+        drawAnnotations();
+        saveAnnotationStrokes();
+      }
+    }
+    canvas.addEventListener('pointerdown', function (event) {
+      event.preventDefault();
+      canvas.setPointerCapture(event.pointerId);
+      var point = toPoint(event);
+      if (annotationTool === 'eraser') {
+        drawing = 'erase';
+        eraseAt(point);
+        return;
+      }
+      drawing = { color: annotationColor, width: 0.004, points: [point] };
+      annotationStrokes.push(drawing);
+      drawAnnotations();
+    });
+    canvas.addEventListener('pointermove', function (event) {
+      if (!drawing) return;
+      event.preventDefault();
+      var point = toPoint(event);
+      if (drawing === 'erase') { eraseAt(point); return; }
+      var last = drawing.points[drawing.points.length - 1];
+      if (Math.hypot(point[0] - last[0], point[1] - last[1]) < 0.0015) return;
+      drawing.points.push(point);
+      drawAnnotations();
+    });
+    function endDrawing() {
+      if (drawing && drawing !== 'erase') saveAnnotationStrokes();
+      drawing = null;
+    }
+    canvas.addEventListener('pointerup', endDrawing);
+    canvas.addEventListener('pointercancel', endDrawing);
+  }
+
   /* ---------- 악보 뷰 (공유/실황 공통) ---------- */
 
   function sheetViewHtml(project, songIndex, options) {
@@ -515,8 +745,26 @@
     route.pageIndex = pageIndex;
 
     var sheet = song && pageCount
-      ? '<img class="sheet-img" id="sheet-img" alt="' + esc(song.title || '악보') + '" src="' + song.pages[pageIndex] + '">'
+      ? '<img class="sheet-img" id="sheet-img" alt="' + esc(song.title || '악보') + '" src="' + song.pages[pageIndex] + '">' +
+        '<canvas class="annotation-canvas' + (annotationMode ? ' active' : '') + '" id="annotation-canvas"></canvas>'
       : '<div class="sheet-empty">악보가 아직 없어요.<br>편집 페이지에서 악보 이미지를 올려주세요.</div>';
+    var annotationUi = song && pageCount
+      ? '<button class="chip annotation-toggle" data-action="annotation-toggle">' +
+        (annotationProfile ? esc(annotationProfile.name) + ' 필기' : '필기') + '</button>' +
+        (annotationMode
+          ? '<div class="annotation-tools">' +
+            ['#d92d20', '#2569a8', '#17324f'].map(function (color) {
+              return '<button class="annotation-color' +
+                (annotationTool === 'pen' && annotationColor === color ? ' selected' : '') +
+                '" data-annotation-color="' + color + '" style="background:' + color +
+                '" aria-label="필기 색상"></button>';
+            }).join('') +
+            '<button class="chip' + (annotationTool === 'eraser' ? ' selected' : '') +
+            '" data-action="annotation-eraser">지우개</button>' +
+            '<button class="chip" data-action="annotation-undo">되돌리기</button>' +
+            '<button class="chip" data-action="annotation-done">완료</button></div>'
+          : '')
+      : '';
 
     var overlay = '';
     var liveControls = '';
@@ -537,7 +785,7 @@
         '<span class="song-meta">' + (song && song.key ? 'Key ' + esc(song.key) : '') + '</span>' +
         '</div>') +
       (store.isOffline() ? '<div class="offline-banner">연결 끊김 · 마지막 악보 표시 중</div>' : '') +
-      '<div class="sheet-wrap">' + overlay +
+      '<div class="sheet-wrap">' + overlay + annotationUi +
       '<div class="sheet-viewport" id="sheet-viewport">' + sheet +
       (zoom.scale > 1 ? '<span class="zoom-indicator">' + zoom.scale.toFixed(1) + '×</span>' : '') +
       (pageCount > 1
@@ -559,16 +807,22 @@
       '';
   }
 
+  function setSheetTransform(transform, transition) {
+    ['sheet-img', 'annotation-canvas'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      if (transition !== undefined) el.style.transition = transition;
+      el.style.transform = transform;
+    });
+  }
+
   function applyZoom() {
-    var img = document.getElementById('sheet-img');
-    if (img) {
-      img.style.transform = 'translate(' + zoom.x + 'px,' + zoom.y + 'px) scale(' + zoom.scale + ')';
-    }
+    setSheetTransform('translate(' + zoom.x + 'px,' + zoom.y + 'px) scale(' + zoom.scale + ')');
   }
 
   function bindSheetGestures(onSwipeSong, canPrev, canNext, onLongPress) {
     var viewport = document.getElementById('sheet-viewport');
-    if (!viewport) return;
+    if (!viewport || annotationMode) return;
     var pointers = new Map();
     var startDistance = 0;
     var startScale = 1;
@@ -616,7 +870,7 @@
         swipeStart = null;
         cancelLongPress();
         var img = sheetImg();
-        if (img) { img.style.transition = ''; img.style.transform = ''; }
+        setSheetTransform('', '');
       } else if (pointers.size === 1) {
         dragStart = { x: event.clientX, y: event.clientY, zoomX: zoom.x, zoomY: zoom.y };
         swipeStart = { x: event.clientX, y: event.clientY, time: Date.now() };
@@ -653,8 +907,7 @@
           var img = sheetImg();
           if (img) {
             var resisted = (dx < 0 && !canNext) || (dx > 0 && !canPrev) ? dx * 0.35 : dx;
-            img.style.transition = 'none';
-            img.style.transform = 'translateX(' + resisted + 'px)';
+            setSheetTransform('translateX(' + resisted + 'px)', 'none');
           }
         }
       }
@@ -682,15 +935,13 @@
         if (canMove && Math.abs(dx) > Math.abs(dy) &&
             (Math.abs(dx) >= threshold || (Math.abs(dx) >= 40 && velocity >= 0.5))) {
           if (img) {
-            img.style.transition = 'transform .18s ease-out';
-            img.style.transform = 'translateX(' + (direction > 0 ? -viewport.clientWidth : viewport.clientWidth) + 'px)';
+            setSheetTransform('translateX(' + (direction > 0 ? -viewport.clientWidth : viewport.clientWidth) + 'px)', 'transform .18s ease-out');
             setTimeout(function () { onSwipeSong(direction); }, 180);
           } else {
             onSwipeSong(direction);
           }
         } else if (img) {
-          img.style.transition = 'transform .2s ease-out';
-          img.style.transform = '';
+          setSheetTransform('', 'transform .2s ease-out');
         }
       }
       if (pointers.size === 0) { dragStart = null; swipeStart = null; renderZoomIndicator(); }
@@ -713,7 +964,7 @@
         touchSwipe = null;
         cancelLongPress();
         var img = sheetImg();
-        if (img) { img.style.transition = ''; img.style.transform = ''; }
+        setSheetTransform('', '');
       } else if (event.touches.length === 1) {
         var t = event.touches[0];
         touchSwipe = { x: t.clientX, y: t.clientY, time: Date.now() };
@@ -751,8 +1002,7 @@
             var img = sheetImg();
             if (img) {
               var resisted = (dx < 0 && !canNext) || (dx > 0 && !canPrev) ? dx * 0.35 : dx;
-              img.style.transition = 'none';
-              img.style.transform = 'translateX(' + resisted + 'px)';
+              setSheetTransform('translateX(' + resisted + 'px)', 'none');
             }
           }
         }
@@ -778,15 +1028,13 @@
         if (canMove && Math.abs(dx) > Math.abs(dy) &&
             (Math.abs(dx) >= threshold || (Math.abs(dx) >= 40 && velocity >= 0.5))) {
           if (img) {
-            img.style.transition = 'transform .18s ease-out';
-            img.style.transform = 'translateX(' + (direction > 0 ? -viewport.clientWidth : viewport.clientWidth) + 'px)';
+            setSheetTransform('translateX(' + (direction > 0 ? -viewport.clientWidth : viewport.clientWidth) + 'px)', 'transform .18s ease-out');
             setTimeout(function () { onSwipeSong(direction); }, 180);
           } else {
             onSwipeSong(direction);
           }
         } else if (img) {
-          img.style.transition = 'transform .2s ease-out';
-          img.style.transform = '';
+          setSheetTransform('', 'transform .2s ease-out');
         }
       }
       touchSwipe = null;
@@ -834,6 +1082,7 @@
     var pageNext = app.querySelector('[data-action="page-next"]');
     if (pagePrev) pagePrev.addEventListener('click', function () { movePage(-1); });
     if (pageNext) pageNext.addEventListener('click', function () { movePage(1); });
+    bindAnnotation(project, songIndex);
     bindSheetGestures(moveSong, songIndex > 0, songIndex < project.songs.length - 1, function () {
       downloadSheet(project.songs[songIndex], route.pageIndex);
     });

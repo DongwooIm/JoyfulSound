@@ -131,6 +131,26 @@
       },
       lockAdmin: function () { sessionStorage.removeItem(ADMIN_KEY); }
     },
+    annotation: {
+      // 로컬 모드: 이 기기에만 이름별로 저장한다 (PIN 확인 없음).
+      login: function (name) {
+        return Promise.resolve({ name: name, token: 'local:' + name });
+      },
+      get: function (token, sheetKey) {
+        try {
+          var all = JSON.parse(localStorage.getItem('praise-annotations-v1') || '{}');
+          return Promise.resolve(all[token + '|' + sheetKey] || []);
+        } catch (e) { return Promise.resolve([]); }
+      },
+      save: function (token, sheetKey, strokes) {
+        try {
+          var all = JSON.parse(localStorage.getItem('praise-annotations-v1') || '{}');
+          all[token + '|' + sheetKey] = strokes;
+          localStorage.setItem('praise-annotations-v1', JSON.stringify(all));
+        } catch (e) { /* 무시 */ }
+        return Promise.resolve();
+      }
+    },
     live: {
       get: function () { return load().live; },
       set: function (projectId, songIndex) {
