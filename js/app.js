@@ -794,8 +794,10 @@
           '<button data-action="page-next" aria-label="다음 페이지">›</button></div>'
         : '') +
       '</div>' +
-      '<button class="sheet-nav prev" data-action="song-prev" aria-label="이전 곡"' + (songIndex <= 0 ? ' disabled' : '') + '>&lsaquo;</button>' +
-      '<button class="sheet-nav next" data-action="song-next" aria-label="다음 곡"' + (songIndex >= project.songs.length - 1 ? ' disabled' : '') + '>&rsaquo;</button>' +
+      '<button class="sheet-nav prev" data-action="song-prev" aria-label="이전"' +
+        (songIndex <= 0 && pageIndex <= 0 ? ' disabled' : '') + '>&lsaquo;</button>' +
+      '<button class="sheet-nav next" data-action="song-next" aria-label="다음"' +
+        (songIndex >= project.songs.length - 1 && pageIndex >= pageCount - 1 ? ' disabled' : '') + '>&rsaquo;</button>' +
       '</div>' +
       '<section class="song-info">' +
       (song && song.form ? '<div class="form">' + esc(song.form) + '</div>' : '') +
@@ -1062,6 +1064,11 @@
 
   function bindSheetView(project, songIndex, options) {
     function moveSong(delta) {
+      var song = project.songs[songIndex];
+      var pageCount = song ? song.pages.length : 0;
+      // 두 장 이상이면 먼저 악보 페이지를 넘기고, 곡 정보는 그대로 둔다.
+      if (delta > 0 && route.pageIndex < pageCount - 1) { movePage(1); return; }
+      if (delta < 0 && route.pageIndex > 0) { movePage(-1); return; }
       var next = clampSongIndex(project, songIndex + delta);
       options.onSongChange(next);
     }
@@ -1083,7 +1090,10 @@
     if (pagePrev) pagePrev.addEventListener('click', function () { movePage(-1); });
     if (pageNext) pageNext.addEventListener('click', function () { movePage(1); });
     bindAnnotation(project, songIndex);
-    bindSheetGestures(moveSong, songIndex > 0, songIndex < project.songs.length - 1, function () {
+    bindSheetGestures(moveSong,
+      songIndex > 0 || route.pageIndex > 0,
+      songIndex < project.songs.length - 1 ||
+        route.pageIndex < ((project.songs[songIndex] || {}).pages || []).length - 1, function () {
       downloadSheet(project.songs[songIndex], route.pageIndex);
     });
   }
@@ -1175,7 +1185,7 @@
       '<h2>돌발 악보 추가</h2>' +
       '<p class="muted small">악보 이미지만 필수예요. 현재 곡 다음에 넣고 바로 그 곡으로 넘어갑니다.</p>' +
       '<div class="editor-grid">' +
-      '<label class="field">악보 이미지 (필수)<input id="emergency-file" type="file" accept="image/*"></label>' +
+      '<label class="field">악보 이미지 (필수, 여러 장 가능)<input id="emergency-file" type="file" accept="image/*" multiple></label>' +
       '<label class="field">제목 (선택)<input id="emergency-title" type="text" placeholder="비우면 ‘돌발 악보’"></label>' +
       '<div class="two"><label class="field">키<input id="emergency-key" type="text"></label>' +
       '<label class="field">BPM<input id="emergency-bpm" type="number" min="1"></label></div>' +
@@ -1187,12 +1197,12 @@
     );
     modalRoot.querySelector('[data-cancel]').addEventListener('click', closeModal);
     modalRoot.querySelector('[data-save]').addEventListener('click', function () {
-      var file = document.getElementById('emergency-file').files[0];
-      if (!file) {
+      var files = Array.from(document.getElementById('emergency-file').files || []);
+      if (!files.length) {
         document.getElementById('emergency-error').textContent = '악보 이미지를 선택해주세요.';
         return;
       }
-      readImageFile(file).then(function (dataUrl) {
+      Promise.all(files.map(readImageFile)).then(function (dataUrls) {
         var bpm = document.getElementById('emergency-bpm').value;
         var inserted = {
           id: store.uid(),
@@ -1201,7 +1211,7 @@
           bpm: bpm ? Number(bpm) : '',
           form: document.getElementById('emergency-form').value.trim(),
           notes: document.getElementById('emergency-notes').value.trim(),
-          videos: [], pages: [dataUrl], emergency: true
+          videos: [], pages: dataUrls, emergency: true
         };
         var insertAt = project.songs.length ? currentIndex + 1 : 0;
         project.songs.splice(insertAt, 0, inserted);
