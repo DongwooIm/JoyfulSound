@@ -789,9 +789,7 @@
       '<div class="sheet-viewport" id="sheet-viewport">' + sheet +
       (zoom.scale > 1 ? '<span class="zoom-indicator">' + zoom.scale.toFixed(1) + '×</span>' : '') +
       (pageCount > 1
-        ? '<div class="page-controls"><button data-action="page-prev" aria-label="이전 페이지">‹</button>' +
-          '<span class="small">' + (pageIndex + 1) + ' / ' + pageCount + '</span>' +
-          '<button data-action="page-next" aria-label="다음 페이지">›</button></div>'
+        ? '<div class="page-controls">' + (pageIndex + 1) + '/' + pageCount + '</div>'
         : '') +
       '</div>' +
       '<button class="sheet-nav prev" data-action="song-prev" aria-label="이전"' +
